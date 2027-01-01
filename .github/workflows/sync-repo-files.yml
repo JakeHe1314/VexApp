@@ -1,0 +1,81 @@
+name: Sync initial VexApp files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch and verify project files
+        run: |
+          python3 - <<'PY_EOF'
+          import os, time, hashlib, urllib.request
+          files = {
+    '.gitignore': ('https://envs.sh/x92xk4mY.txt', '289ae8722d088845d243c166725bc6c5b461cb02e13b3fd8b171ab8ac3256911'),
+    'README.md': ('https://envs.sh/aGl1tyUI.md', 'a92eabca715b916d81004347fc717ea5868f6e9128b2fc2a8afbf05ff1fc9226'),
+    'build/icon.ico': ('https://envs.sh/EhK1DUar.ico', '0424076740d4663a20624dc01a3677280e64f5d284af7de382d6a19db2b0e1eb'),
+    'build/icon.png': ('https://envs.sh/QZ5HTvFj.png', 'e133021add77d37a2664cc816af69658dc32b2d10121fff09d01a58f7f8b3634'),
+    'build/thumb-next.png': ('https://envs.sh/lfhA2QSp.png', '849fb89f725c124fdb3f51b6a83d9b6642aa54b517e7008153d654f95ddc6a2a'),
+    'build/thumb-pause.png': ('https://envs.sh/cHBPBcqI.png', 'd00aaceeb3d851711afd4a9489ef565369ef35bfc6055bd5e1320e5416a88bc7'),
+    'build/thumb-play.png': ('https://envs.sh/Jp4zjOcv.png', 'b278054406636c1f835d50004ae97c62b7bad6d5fc85bcb15935932c2ab1c620'),
+    'build/thumb-prev.png': ('https://envs.sh/ec8uoprH.png', '48d8151657fcdf3d2b5fbe2f920a9e775316904a705acfc0676454e8cca34829'),
+    'build/tray.png': ('https://envs.sh/m0DlzElu.png', '9a44bde6aa1ab9b46412436d0b365018e620cdbadc9b024515822dd584088675'),
+    'build/tray@2x.png': ('https://envs.sh/4jIqpEpr.png', '7fae5570b254bcb649cf899d5ec160661a1ad020797bb27d6e50170684744351'),
+    'docs/mini-player.png': ('https://envs.sh/rhjD5ntd.png', 'b92f241d98db773e98ffa9c1529101a1da3fb4ea919b957f9fe6e05db5b07547'),
+    'lib/media-bridge.cjs': ('https://envs.sh/Cdik7LSA.cjs', '48845751180e2da3b08280bf265f4300e5e0abf62f872f8ced35e540899c1108'),
+    'lib/updater.cjs': ('https://envs.sh/6ThsXWr3.cjs', 'b114167592301e5e7233df2f52572eeedf4f994dedc3d5a9b0698047c32185d3'),
+    'lib/window-state.cjs': ('https://envs.sh/3pUza3cK.cjs', 'ea77d8c23eaf8636293457316772ddf4987fe54d0fa27ad429dd3cbff061f575'),
+    'main.cjs': ('https://envs.sh/x9JQLX9C.cjs', '050d39324821d63cf6604af3ade7ab07bcf1c8596717119063705c3a780b48bc'),
+    'mini/index.html': ('https://envs.sh/zy74z7Mn.html', '7c6cfc2a4b74a5dfef557372462a4c3ca10f195cbba4beb0f006c52461a4bcf6'),
+    'mini/mini.css': ('https://envs.sh/8XTRnxHm.css', '43b243c41cc6ef17cfad1400ced8a13fbd4f001a9ca184e728665f19de556e15'),
+    'mini/mini.js': ('https://envs.sh/P3aFhpVh.js', '4f1c6beaf48f0b494fde0f6beb7e301a403af58b9678a1ceb1aec538b95859cd'),
+    'mini/preload.cjs': ('https://envs.sh/IXHUWLjt.cjs', '5a368854442629f4ab8ba4414a31a0bd8747c55e8d197e38247a2ccd90910406'),
+    'package-lock.json': ('https://envs.sh/MBvHpuJ5.json', '2c66ea50ce9b4e75a89cb4ca96d2796d26e3592837f116040be4be89205ec622'),
+    'package.json': ('https://envs.sh/WDXCm5sk.json', 'd0cd76d7c4e566f96deb14074ea35812b4fc5f5756961841e2eb7ffc6443eaa4'),
+    'preload.cjs': ('https://envs.sh/ZukQbJTB.cjs', '4cf8beb7303a7f87d84475dad0c8238c85cdd16fbdab9ac1746a6a23c176d2a9'),
+    'scripts/smoke-test.mjs': ('https://envs.sh/WcLktQnj.mjs', '90892e828b63b41adba3b793bd3fae914d0a0ee5b91b96723d8ddbd0dfd43fad'),
+    'test/media-bridge.test.cjs': ('https://envs.sh/q04QPCII.cjs', 'fc31f2074cc7177430acf66700a2c9c1a663f6e6e51ae06373d184fb4835a0a3'),
+    'test/updater.test.cjs': ('https://envs.sh/ZiPvG2ZS.cjs', '3ff51ffa064462393041f4fd49d5c40f1c9178e80e0a2681c5486b06e2d85751'),
+    'test/window-state.test.cjs': ('https://envs.sh/iLnvbxbq.cjs', 'a3bb2e5bf5b4d3b86368d1a9806246cdb0f25f270bd8b87aa5bf9f2853965297'),
+    'web/index.html': ('https://envs.sh/x2ycJmVw.html', '46763cc343f9ed50c9b64b7f67d642ec9ad8fb7b6bd6c16ff68b6f6c080f96ba'),
+          }
+          for path, (url, sha) in files.items():
+              os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+              ok = False
+              last = None
+              for attempt in range(6):
+                  try:
+                      req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                      with urllib.request.urlopen(req, timeout=60) as r:
+                          data = r.read()
+                      if hashlib.sha256(data).hexdigest() != sha:
+                          raise ValueError('sha mismatch')
+                      open(path, 'wb').write(data)
+                      ok = True
+                      break
+                  except Exception as e:
+                      last = e
+                      time.sleep(4)
+              if not ok:
+                  raise SystemExit(f'failed {path}: {last}')
+              print('ok', path, len(data))
+          PY_EOF
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "feat: 初始化 VexApp v0.1.0 桌面端工程"
+            git push origin main
+          fi
