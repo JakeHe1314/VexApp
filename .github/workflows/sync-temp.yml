@@ -1,0 +1,57 @@
+name: Sync VexApp source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-temp.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download and verify source archive
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --max-time 180 "https://envs.sh/Gxg4QOT9.gz" -o /tmp/vexapp.tar.gz
+          echo "8fad48e3afbb0db0effc01569b243f713eebfc30aea769fdb0ce0db0ca8a8bbb  /tmp/vexapp.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/vexsrc
+          tar -xzf /tmp/vexapp.tar.gz -C /tmp/vexsrc
+          shopt -s dotglob
+          cp -a /tmp/vexsrc/. .
+          shopt -u dotglob
+
+      - name: Verify extracted files
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./package.json').version")" = "0.1.1"
+          test -f island/index.html
+          test -f lyrics/index.html
+          test -f lib/security.cjs
+          test -f lib/update-notice.cjs
+          test -f scripts/verify-release.mjs
+          test -f docs/release-notes/v0.1.1.md
+          git status --short | head -40
+
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git config user.name "JakeHe1314"
+          git config user.email "JakeHe1314@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "chore: sync VexApp v0.1.1 source"
+            git push origin main
+          fi
