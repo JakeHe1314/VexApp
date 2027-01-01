@@ -2,8 +2,8 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Vex Island 只拿固定白名单能力：状态/设置/提示订阅、状态请求、白名单命令、鼠标穿透切换。
-// 不暴露 ipcRenderer、Node、文件系统或任意通道名；主进程逐个校验消息来源。
+// Vex Island（v0.1.4 起纯展示）：只保留状态 / 设置 / 提示订阅、状态请求和鼠标穿透切换。
+// 不再暴露任何播放控制命令或打开主窗口入口；不暴露 ipcRenderer、Node、文件系统或任意通道名。
 contextBridge.exposeInMainWorld('vexIsland', Object.freeze({
   onState(callback) {
     if (typeof callback !== 'function') return;
@@ -32,14 +32,7 @@ contextBridge.exposeInMainWorld('vexIsland', Object.freeze({
   requestSettings() {
     ipcRenderer.send('island:command', { name: 'requestSettings' });
   },
-  command(name, payload) {
-    if (typeof name !== 'string' || name.length > 32) return;
-    ipcRenderer.send('island:command', { name, payload });
-  },
   setInteractive(interactive) {
     ipcRenderer.send('island:set-interactive', !!interactive);
-  },
-  showMain() {
-    ipcRenderer.send('island:command', { name: 'showMain' });
   }
 }));

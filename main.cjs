@@ -55,6 +55,8 @@ let stateStore = null;
 let updater = null;
 let isQuitting = false;
 let pageLoaded = false;
+let mainRendererRecoveryTimer = null;
+let mainRendererCrashTimes = [];
 let smokeStateFrozen = false;
 let prefs = {};
 
@@ -270,7 +272,32 @@ function createMainWindow() {
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     pageLoaded = false;
-    console.warn('[VexApp] 页面进程退出:', details && details.reason);
+    const reason = (details && details.reason) || 'unknown';
+    console.warn('[VexApp] 页面进程退出:', reason);
+    // 沉浸模式等重负载场景偶发渲染进程退出时，自动重载一次，避免只剩空窗口。
+    if (isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+    const now = Date.now();
+    mainRendererCrashTimes = mainRendererCrashTimes.filter((t) => now - t < 60000);
+    mainRendererCrashTimes.push(now);
+    if (mainRendererCrashTimes.length > 3) {
+      console.error('[VexApp] 页面进程 60 秒内多次退出，停止自动恢复，等待用户重启应用');
+      return;
+    }
+    if (mainRendererRecoveryTimer) return;
+    mainRendererRecoveryTimer = setTimeout(() => {
+      mainRendererRecoveryTimer = null;
+      if (isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+      try {
+        console.warn('[VexApp] 正在自动重新加载主页面');
+        mainWindow.webContents.reload();
+      } catch (err) {
+        console.warn('[VexApp] 自动重新加载主页面失败:', err && err.message);
+      }
+    }, 700);
+  });
+
+  mainWindow.on('unresponsive', () => {
+    console.warn('[VexApp] 主窗口无响应');
   });
 
   mainWindow.loadFile(indexPath).catch((err) => {
@@ -1396,6 +1423,7 @@ function registerIslandIpc() {
     if (!isIslandOpen() || event.sender !== islandWindow.webContents) return;
     if (!message || typeof message !== 'object' || typeof message.name !== 'string') return;
 
+    // v0.1.4：灵动岛改为纯展示，只接受状态/设置请求，不再接受播放控制或打开主窗口命令。
     switch (message.name) {
       case 'requestState':
         sendStateToIsland();
@@ -1403,13 +1431,8 @@ function registerIslandIpc() {
       case 'requestSettings':
         sendIslandSettings();
         break;
-      case 'showMain':
-        showMainWindow();
-        break;
       default:
-        if (isAllowedCommand(message.name)) {
-          dispatchMediaCommand(message.name, message.payload);
-        }
+        break;
     }
   });
 
@@ -1544,6 +1567,10 @@ function cleanupBeforeQuit() {
     clearTimeout(islandPreviewTimer);
     islandPreviewTimer = null;
   }
+  if (mainRendererRecoveryTimer) {
+    clearTimeout(mainRendererRecoveryTimer);
+    mainRendererRecoveryTimer = null;
+  }
   try { saveMainStateNow(); } catch (_err) {}
   try { saveMiniStateNow(); } catch (_err) {}
   try { saveIslandPositionNow(); } catch (_err) {}
@@ -1607,7 +1634,7 @@ async function runSmokeTest() {
     const miniAlive = !!(miniWindow && !miniWindow.isDestroyed());
     const islandAlive = isIslandOpen();
     const islandApiOk = islandAlive && islandReady ? await islandWindow.webContents.executeJavaScript(
-      '!!(window.vexIsland && typeof window.vexIsland.onState === "function" && typeof window.vexIsland.onSettings === "function" && typeof window.vexIsland.onEvent === "function" && typeof window.vexIsland.setInteractive === "function" && typeof window.vexIsland.showMain === "function" && typeof window.require === "undefined")',
+      '!!(window.vexIsland && typeof window.vexIsland.onState === "function" && typeof window.vexIsland.onSettings === "function" && typeof window.vexIsland.onEvent === "function" && typeof window.vexIsland.setInteractive === "function" && typeof window.vexIsland.requestState === "function" && typeof window.vexIsland.requestSettings === "function" && typeof window.vexIsland.command === "undefined" && typeof window.vexIsland.showMain === "undefined" && typeof window.require === "undefined")',
       false
     ).catch(() => false) : false;
     const islandSettingsOk = await mainWindow.webContents.executeJavaScript(
@@ -1639,10 +1666,10 @@ async function runSmokeTest() {
     const interactionOk = !!(hoverMode === 'expanded' && hoverInteractive && leaveMode === 'collapsed' && !leaveInteractive);
     await sleep(520);
     const islandStyle = islandAlive && islandReady ? await islandWindow.webContents.executeJavaScript(
-      '(function () { var stage = document.getElementById("stage"); var cap = document.getElementById("capsule"); var r = cap.getBoundingClientRect(); var cs = getComputedStyle(cap); return { theme: stage.dataset.theme, entranceCount: Number(stage.dataset.entranceCount) || 0, width: Math.round(r.width), height: Math.round(r.height), eqBars: document.querySelectorAll("#eq i").length, transition: cs.transitionProperty }; })()',
+      '(function () { var stage = document.getElementById("stage"); var cap = document.getElementById("capsule"); var r = cap.getBoundingClientRect(); var cs = getComputedStyle(cap); return { theme: stage.dataset.theme, entranceCount: Number(stage.dataset.entranceCount) || 0, width: Math.round(r.width), height: Math.round(r.height), eqBars: document.querySelectorAll("#eq i").length, functionalControls: document.querySelectorAll("#capsule button, #capsule input, #capsule [role=button]").length, progressFill: !!document.getElementById("progressFill"), transition: cs.transitionProperty }; })()',
       false
     ).catch(() => null) : null;
-    const styleOk = !!(islandStyle && islandStyle.theme === 'dynamic' && islandStyle.entranceCount >= 1 && Math.abs(islandStyle.width - 292) <= 1 && Math.abs(islandStyle.height - 42) <= 1 && islandStyle.eqBars === 4 && /width/.test(islandStyle.transition) && /height/.test(islandStyle.transition));
+    const styleOk = !!(islandStyle && islandStyle.theme === 'dynamic' && islandStyle.entranceCount >= 1 && Math.abs(islandStyle.width - 292) <= 1 && Math.abs(islandStyle.height - 42) <= 1 && islandStyle.eqBars === 4 && islandStyle.functionalControls === 0 && islandStyle.progressFill && /width/.test(islandStyle.transition) && /height/.test(islandStyle.transition));
 
     const shotDir = process.env.VEXAPP_SMOKE_SHOT_DIR;
     const shotModes = {};

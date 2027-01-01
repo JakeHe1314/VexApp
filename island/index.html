@@ -9,55 +9,29 @@
 </head>
 <body>
   <div id="stage" class="stage" data-theme="dynamic" data-mode="collapsed" data-notice="">
-    <section id="capsule" class="capsule" aria-label="Vex 灵动岛">
+    <section id="capsule" class="capsule" aria-label="Vex 灵动岛（纯展示，播放控制在主窗口、迷你播放器或系统媒体键）">
       <div class="capsule-fx" aria-hidden="true"></div>
 
       <div class="row-main">
-        <button id="coverBtn" class="cover" type="button" title="打开 Vex 主界面" aria-label="打开 Vex 主界面">
+        <div id="cover" class="cover" title="按住封面可拖动灵动岛">
           <img id="coverImg" alt="" draggable="false">
           <span class="cover-fallback" aria-hidden="true">V</span>
           <span id="statusDot" class="status-dot" aria-hidden="true"></span>
-        </button>
+        </div>
 
-        <button id="titleBtn" class="title-wrap" type="button" title="打开 Vex 主界面">
+        <div id="titleWrap" class="title-wrap">
           <span class="title-line"><span id="title" class="title">Vex 音乐</span></span>
           <span id="subline" class="subline">还没点歌</span>
-        </button>
+        </div>
 
         <div id="eq" class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-
-        <div class="top-actions">
-          <button id="openBtn" class="icon-btn" type="button" title="打开 Vex 主界面" aria-label="打开 Vex 主界面">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 2.8h5.4v5.4H2.2zM8.4 7.8h5.4v5.4H8.4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
-          </button>
-          <button id="collapseBtn" class="icon-btn" type="button" title="收起灵动岛" aria-label="收起灵动岛">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 9.8 8 5.4l4.6 4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </div>
       </div>
 
-      <div id="expandedPanel" class="expanded-panel">
+      <div id="expandedPanel" class="expanded-panel" aria-hidden="true">
         <div class="progress-row">
           <span class="time" id="now">0:00</span>
-          <input id="progress" class="progress" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度">
+          <div class="progress-track" id="progressTrack"><span id="progressFill" class="progress-fill"></span></div>
           <span class="time" id="dur">0:00</span>
-        </div>
-
-        <div class="controls-row">
-          <button id="prev" class="icon-btn" type="button" title="上一首" aria-label="上一首">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.6 2.9 4.8 8l6.8 5.1z"/><rect x="2.8" y="3" width="1.6" height="10" rx=".7"/></svg>
-          </button>
-          <button id="toggle" class="play-btn" type="button" title="播放" aria-label="播放或暂停">
-            <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.1 2.7 12.9 8l-7.8 5.3z"/></svg>
-            <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.9" y="2.9" width="2.8" height="10.2" rx=".9"/><rect x="9.3" y="2.9" width="2.8" height="10.2" rx=".9"/></svg>
-          </button>
-          <button id="next" class="icon-btn" type="button" title="下一首" aria-label="下一首">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.4 2.9 11.2 8l-6.8 5.1z"/><rect x="11.6" y="3" width="1.6" height="10" rx=".7"/></svg>
-          </button>
-          <span class="ctrl-divider" aria-hidden="true"></span>
-          <button id="favBtn" class="icon-btn fav-btn" type="button" title="收藏" aria-label="收藏这首歌" aria-pressed="false">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.4C4.3 10.9 1.8 8.7 1.8 5.9 1.8 4.1 3.2 2.7 5 2.7c1.2 0 2.3.6 3 1.6.7-1 1.8-1.6 3-1.6 1.8 0 3.2 1.4 3.2 3.2 0 2.8-2.5 5-6.2 7.5Z"/></svg>
-          </button>
         </div>
       </div>
     </section>

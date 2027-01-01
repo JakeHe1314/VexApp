@@ -4395,7 +4395,7 @@ html.vxki-lock, html.vxki-lock body{overflow:hidden!important;overscroll-behavio
     }
     momoSpr = { cream: mk(false), pink: mk(true) };
   }
-  function momoCanvasMuted(){ return document.documentElement.getAttribute('data-vex-theme') === 'glass'; }
+  function momoCanvasMuted(){ return document.documentElement.getAttribute('data-vex-theme') === 'glass' || document.body.classList.contains('imm-active') || document.body.classList.contains('vex-on'); }
   function drawMomoCanvas(ts){
     if (!momoOn || !momoCtx) return;
     if (momoCanvasMuted()){ momoCanvasRaf = 0; return; }
@@ -4456,6 +4456,11 @@ html.vxki-lock, html.vxki-lock body{overflow:hidden!important;overscroll-behavio
     if (momoCtx) momoCtx.clearRect(0, 0, momoCanvasW, momoCanvasH);
   }
   window.addEventListener('vex-theme-change', function(){
+    if (!momoOn || !momoCanvas) return;
+    if (momoCanvasMuted()) stopMomoCanvas();
+    else if (!momoCanvasRaf) startMomoCanvas();
+  });
+  window.addEventListener('vex-focus-layer-change', function(){
     if (!momoOn || !momoCanvas) return;
     if (momoCanvasMuted()) stopMomoCanvas();
     else if (!momoCanvasRaf) startMomoCanvas();
@@ -5256,8 +5261,14 @@ html.vxki-lock, html.vxki-lock body{overflow:hidden!important;overscroll-behavio
     bigEl.style.color = '';
     bigEl.style.removeProperty('--bs');
     activeSlot = null;
+    /* v0.1.4 修复：open() 切歌/自动下一首会先调用 close()。此时若仍在沉浸或流光里，
+       必须保留 focus.on 与 body.focus-mode，否则就会掉回只有背景的空白页。
+       用户主动退出沉浸/流光时，对应按钮/快捷键会先移除 imm / vex 类，这里就会正常收起。 */
+    var keepFocusLayer = focusEl.classList.contains('imm') || focusEl.classList.contains('vex')
+      || document.body.classList.contains('imm-active') || document.body.classList.contains('vex-on');
     document.body.classList.remove('focus-mode');
     focusEl.classList.remove('on');
+    if (keepFocusLayer){ focusEl.classList.add('on'); document.body.classList.add('focus-mode'); }
     lyEl.classList.remove('show');
     lyEl.textContent = '';
     tg2Btn.classList.remove('on');
@@ -5314,7 +5325,12 @@ html.vxki-lock, html.vxki-lock body{overflow:hidden!important;overscroll-behavio
     freq: function(){ return sampleFreq(); },
     filters: function(){ return filters; } };
   tg2Btn.addEventListener('click', function(e){ e.stopPropagation(); toggle(); });
-  exitBtn.addEventListener('click', function(e){ e.stopPropagation(); close(); });
+  exitBtn.addEventListener('click', function(e){
+    e.stopPropagation();
+    if (window.__VEXIMMMODE__ && document.body.classList.contains('imm-active')) window.__VEXIMMMODE__.off();
+    if (window.__VEXSTAGE__ && document.body.classList.contains('vex-on')) window.__VEXSTAGE__.set(false);
+    close();
+  });
   function nudge(sec){
     if (!audio || !isFinite(audio.duration) || audio.duration <= 0) return;
     seekTime(audio.currentTime + sec);
@@ -8203,7 +8219,13 @@ window.addEventListener('pagehide', function(){
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     btn.title = on ? '退出沉浸模式' : '沉浸模式';
     if (on){ cw = 0; ch = 0; lastDraw = 0; size(); sync(true); wake(); }
-    else { img.removeAttribute('src'); }
+    else {
+      img.removeAttribute('src');
+      /* v0.1.4 修复：退出沉浸时把 focus 层一起收起，回到首页卡片墙；否则会停在只有背景的空白页 */
+      var stageOn = focus.classList.contains('vex') || document.body.classList.contains('vex-on');
+      if (!stageOn){ focus.classList.remove('on'); document.body.classList.remove('focus-mode'); }
+    }
+    try { window.dispatchEvent(new Event('vex-focus-layer-change')); } catch(_e){}
   }
   var btn = makeBtn();
   window.__VEXIMMMODE__ = { off: function(){ if (on) toggle(); }, on: function(){ return on; } };
@@ -8284,8 +8306,8 @@ window.addEventListener('pagehide', function(){
   document.addEventListener('keydown', function(e){
     if (!on) return;
     if (e.key === 'Escape' || e.key === 'Esc'){
-      on = false; focus.classList.remove('imm'); document.body.classList.remove('imm-active');
-      btn.setAttribute('aria-pressed', 'false'); btn.title = '沉浸模式';
+      e.preventDefault();
+      if (on) toggle();
     }
   });
 })();
@@ -8950,6 +8972,7 @@ window.addEventListener('pagehide', function(){
       focus.classList.remove('idle');
       if (!focus.classList.contains('imm')){ focus.classList.remove('on'); document.body.classList.remove('focus-mode'); }
     }
+    try { window.dispatchEvent(new Event('vex-focus-layer-change')); } catch(_e){}
   }
   window.__VEXITHEME__ = function(){ setOn(false); if (window.__VEXIMMMODE__) window.__VEXIMMMODE__.off(); };
   $('vexquit').addEventListener('click', function(){ setOn(false); V.close(); });
@@ -10467,6 +10490,10 @@ window.addEventListener('pagehide', function(){
       var f = $('focus'), b = $('immbtn');
       if (b && f && !f.classList.contains('imm')) b.click();
       setTimeout(function(){
+        var f2 = $('focus');
+        if (f2 && f2.classList.contains('imm')){
+          f2.classList.add('on'); document.body.classList.add('focus-mode');
+        }
         if (window.__VEXSKIN__) window.__VEXSKIN__();
         if (window.__VEXIMMCAP__) window.__VEXIMMCAP__();
       }, 120);

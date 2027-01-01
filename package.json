@@ -1,6 +1,6 @@
 {
   "name": "vexapp",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "VexApp — Vex 音乐的 Windows 桌面端：纸片/玻璃主题网页播放器、顶部悬浮 Vex 灵动岛（Vex Island）、迷你播放器、系统托盘与媒体键、安装包与自动更新",
   "main": "main.cjs",
   "author": "JakeHe1314",

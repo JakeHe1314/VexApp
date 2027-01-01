@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ISLAND_WINDOW,
+  ISLAND_CAPSULE,
   DEFAULT_ISLAND_SETTINGS,
   normalizeIslandSettings,
   mergeIslandSettings,
@@ -23,7 +24,7 @@ function baseState(over) {
   }, over || {});
 }
 
-test('默认设置符合 v0.1.3 苹果动态岛约定', () => {
+test('默认设置符合 v0.1.4 纯展示苹果动态岛约定', () => {
   const s = normalizeIslandSettings(null);
   assert.deepEqual(s, DEFAULT_ISLAND_SETTINGS);
   assert.equal(s.enabled, true);
@@ -32,6 +33,8 @@ test('默认设置符合 v0.1.3 苹果动态岛约定', () => {
   assert.equal(s.theme, 'dynamic');
   assert.equal(s.opacity, 0.92);
   assert.equal(s.hideOnFullscreen, true);
+  assert.deepEqual(ISLAND_CAPSULE.collapsed, { width: 292, height: 42 });
+  assert.deepEqual(ISLAND_CAPSULE.expanded, { width: 472, height: 112 });
 });
 
 test('设置清洗会夹取时长、透明度和非法主题', () => {

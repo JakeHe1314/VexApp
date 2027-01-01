@@ -6,26 +6,19 @@
 
   const stage = $('stage');
   const capsule = $('capsule');
-  const coverBtn = $('coverBtn');
+  const cover = $('cover');
   const coverImg = $('coverImg');
-  const titleBtn = $('titleBtn');
   const titleEl = $('title');
   const titleLine = titleEl.parentElement;
   const sublineEl = $('subline');
-  const openBtn = $('openBtn');
-  const collapseBtn = $('collapseBtn');
-  const progress = $('progress');
+  const progressFill = $('progressFill');
   const nowEl = $('now');
   const durEl = $('dur');
-  const prevBtn = $('prev');
-  const toggleBtn = $('toggle');
-  const nextBtn = $('next');
-  const favBtn = $('favBtn');
 
   const COLLAPSED_WIDTH = 292;
   const COLLAPSED_HEIGHT = 42;
   const EXPANDED_WIDTH = 472;
-  const EXPANDED_HEIGHT = 136;
+  const EXPANDED_HEIGHT = 112;
   const NOTICE_WIDTH = 396;
   const NOTICE_HEIGHT = 64;
   const CAPSULE_TOP = 8;
@@ -48,7 +41,6 @@
   };
   const settings = {
     enabled: true,
-    autoCollapse: true,
     transientMs: 2000,
     theme: 'dynamic',
     opacity: 0.92,
@@ -58,13 +50,11 @@
 
   let mode = 'collapsed';
   let pointerInside = false;
-  let suppressHoverUntilLeave = false;
   let interactive = false;
   let collapseTimer = 0;
   let noticeTimer = 0;
   let notice = null;
   let receivedAt = performance.now();
-  let scrubbing = false;
   let ticker = 0;
   let lastCoverUrl = '__init__';
   let lastMarqueeText = '';
@@ -85,12 +75,12 @@
 
   function pulseCover() {
     if (swapTimer) clearTimeout(swapTimer);
-    coverBtn.classList.remove('is-swapping');
-    void coverBtn.offsetWidth;
-    coverBtn.classList.add('is-swapping');
+    cover.classList.remove('is-swapping');
+    void cover.offsetWidth;
+    cover.classList.add('is-swapping');
     swapTimer = setTimeout(function () {
       swapTimer = 0;
-      coverBtn.classList.remove('is-swapping');
+      cover.classList.remove('is-swapping');
     }, 460);
   }
 
@@ -150,7 +140,6 @@
     resolveTheme();
     if (themeReady && stage.dataset.theme !== prevTheme) playEntrance();
     themeReady = true;
-    if (settings.autoCollapse && !pointerInside && !notice && mode === 'expanded') scheduleCollapse();
   }
 
   function updateSubline() {
@@ -198,30 +187,17 @@
 
   function paintProgress(atSeconds) {
     if (!state.hasTrack) {
-      progress.value = '0';
-      progress.style.setProperty('--pct', '0%');
+      progressFill.style.width = '0%';
       nowEl.textContent = '0:00';
       durEl.textContent = '0:00';
-      progress.setAttribute('aria-valuetext', '0:00 / 0:00');
       return;
     }
     const duration = Math.max(0, Number(state.duration) || 0);
-    if (!scrubbing) {
-      const cur = Math.max(0, Math.min(Number(atSeconds) || 0, duration || Number(atSeconds) || 0));
-      const ratio = duration > 0 ? cur / duration : 0;
-      const val = String(Math.round(ratio * 1000));
-      if (progress.value !== val) progress.value = val;
-      progress.style.setProperty('--pct', (ratio * 100).toFixed(2) + '%');
-      nowEl.textContent = fmt(cur);
-      durEl.textContent = fmt(duration);
-      progress.setAttribute('aria-valuetext', fmt(cur) + ' / ' + fmt(duration));
-    } else {
-      const ratio = Math.max(0, Math.min(1, (Number(progress.value) || 0) / 1000));
-      progress.style.setProperty('--pct', (ratio * 100).toFixed(2) + '%');
-      nowEl.textContent = fmt(ratio * duration);
-      durEl.textContent = fmt(duration);
-      progress.setAttribute('aria-valuetext', fmt(ratio * duration) + ' / ' + fmt(duration));
-    }
+    const cur = Math.max(0, Math.min(Number(atSeconds) || 0, duration || Number(atSeconds) || 0));
+    const ratio = duration > 0 ? cur / duration : 0;
+    progressFill.style.width = (ratio * 100).toFixed(2) + '%';
+    nowEl.textContent = fmt(cur);
+    durEl.textContent = fmt(duration);
   }
 
   function stopTicker() {
@@ -232,7 +208,7 @@
   }
 
   function syncTicker() {
-    const should = mode !== 'collapsed' && state.hasTrack && state.playing && !scrubbing && !document.hidden;
+    const should = mode === 'expanded' && state.hasTrack && state.playing && !document.hidden;
     if (should && !ticker) {
       ticker = setInterval(function () {
         if (document.hidden) return;
@@ -254,6 +230,7 @@
     stage.dataset.mode = mode;
     updateSubline();
     updateMarquee(true);
+    if (mode === 'expanded') paintProgress(estimateTime());
     syncTicker();
     if (mode === 'collapsed') {
       setTimeout(function () {
@@ -283,7 +260,7 @@
       notice = null;
       stage.dataset.notice = '';
       updateSubline();
-      if (pointerInside || !settings.autoCollapse) setMode('expanded');
+      if (pointerInside) setMode('expanded');
       else setMode('collapsed');
     }, duration);
   }
@@ -306,27 +283,11 @@
     const playing = has && !!state.playing;
     stage.classList.toggle('is-empty', !has);
     stage.classList.toggle('is-playing', playing);
-    capsule.classList.toggle('is-playing', playing);
 
     titleEl.textContent = has ? (String(state.title || '').trim() || '未知歌曲') : 'Vex 音乐';
     setCover(has ? state.cover : '');
 
     resolveTheme();
-
-    prevBtn.disabled = !has;
-    toggleBtn.disabled = !has;
-    nextBtn.disabled = !has;
-    favBtn.disabled = !has;
-    progress.disabled = !has;
-    toggleBtn.title = playing ? '暂停' : '播放';
-    toggleBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
-
-    const favOn = has && !!state.favorite;
-    favBtn.classList.toggle('is-on', favOn);
-    favBtn.setAttribute('aria-pressed', favOn ? 'true' : 'false');
-    favBtn.title = favOn ? '取消收藏' : '收藏';
-    favBtn.setAttribute('aria-label', favOn ? '取消收藏' : '收藏这首歌');
-
     updateSubline();
     paintProgress(estimateTime());
     updateMarquee();
@@ -365,29 +326,27 @@
   }
 
   function scheduleCollapse() {
-    if (!settings.autoCollapse || notice || mode === 'collapsed') return;
+    if (notice || mode === 'collapsed') return;
     if (collapseTimer) clearTimeout(collapseTimer);
     collapseTimer = setTimeout(function () {
       collapseTimer = 0;
       if (pointerInside || notice) return;
-      if (settings.autoCollapse) setMode('collapsed');
+      setMode('collapsed');
     }, LEAVE_DELAY_MS);
   }
 
   function onPointerMove(x, y) {
     const inside = pointInside(x, y);
     if (inside) {
-      if (!pointerInside) pointerInside = true;
+      pointerInside = true;
       if (!interactive) setInteractive(true);
-      if (suppressHoverUntilLeave) return;
       if (collapseTimer) {
         clearTimeout(collapseTimer);
         collapseTimer = 0;
       }
       if (!notice && mode === 'collapsed') setMode('expanded');
     } else {
-      if (pointerInside) pointerInside = false;
-      suppressHoverUntilLeave = false;
+      pointerInside = false;
       if (interactive) setInteractive(false);
       scheduleCollapse();
     }
@@ -411,60 +370,6 @@
       playEntrance();
     }
   });
-
-  function openMain() {
-    if (api && typeof api.showMain === 'function') {
-      try { api.showMain(); } catch (_err) {}
-    }
-  }
-
-  function sendCommand(name, payload) {
-    if (!api || typeof api.command !== 'function') return;
-    try { api.command(name, payload); } catch (_err) {}
-  }
-
-  coverBtn.addEventListener('click', openMain);
-  titleBtn.addEventListener('click', openMain);
-  openBtn.addEventListener('click', openMain);
-
-  collapseBtn.addEventListener('click', function (event) {
-    event.stopPropagation();
-    clearNotice();
-    updateSubline();
-    suppressHoverUntilLeave = true;
-    setMode('collapsed', true);
-  });
-
-  prevBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('prev'); });
-  nextBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('next'); });
-  toggleBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('toggle'); });
-  favBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('toggleFavorite'); });
-
-  function finishScrub(commit) {
-    if (!scrubbing) return;
-    scrubbing = false;
-    progress.classList.remove('is-scrubbing');
-    const ratio = Math.max(0, Math.min(1, (Number(progress.value) || 0) / 1000));
-    if (commit && state.hasTrack && state.duration > 0) sendCommand('seekRatio', ratio);
-    paintProgress(estimateTime());
-    syncTicker();
-  }
-
-  progress.addEventListener('pointerdown', function () {
-    if (!state.hasTrack || !(state.duration > 0)) return;
-    scrubbing = true;
-    progress.classList.add('is-scrubbing');
-    stopTicker();
-  });
-  progress.addEventListener('input', function () {
-    if (!state.hasTrack) return;
-    scrubbing = true;
-    paintProgress(estimateTime());
-  });
-  progress.addEventListener('change', function () { finishScrub(true); });
-  progress.addEventListener('pointerup', function () { finishScrub(true); });
-  progress.addEventListener('pointercancel', function () { finishScrub(false); });
-  window.addEventListener('pointerup', function () { if (scrubbing) finishScrub(true); });
 
   if (api) {
     if (typeof api.onState === 'function') api.onState(renderState);
