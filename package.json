@@ -1,0 +1,84 @@
+{
+  "name": "vexapp",
+  "version": "0.1.0",
+  "description": "VexApp — Vex 音乐的桌面端：托盘、媒体键、迷你播放器、安装包与自动更新",
+  "main": "main.cjs",
+  "author": "JakeHe1314",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JakeHe1314/VexApp.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "smoke": "node scripts/smoke-test.mjs",
+    "dist": "electron-builder --win nsis portable --x64 --publish never",
+    "dist:dir": "electron-builder --dir --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.jakehe1314.vexapp",
+    "productName": "VexApp",
+    "copyright": "Copyright © 2027 JakeHe1314",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "lib/**/*",
+      "mini/**/*",
+      "web/**/*",
+      "build/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "VexApp",
+      "uninstallDisplayName": "VexApp",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "VexApp-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "VexApp-${version}-portable.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "JakeHe1314",
+      "repo": "VexApp",
+      "releaseType": "release"
+    }
+  }
+}
