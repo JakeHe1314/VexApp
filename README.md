@@ -8,6 +8,14 @@ Vex 音乐的桌面端。不是把网页塞进浏览器窗口那么简单：托�
   <img src="docs/mini-player.png" alt="VexApp 迷你播放器" width="420">
 </p>
 
+## 下载安装
+
+- [VexApp v0.1.0 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.0/VexApp-Setup-0.1.0.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
+- [VexApp v0.1.0 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.0/VexApp-0.1.0-portable.exe)：免安装，双击就能用，不参与自动更新
+- [全部 Releases](https://github.com/JakeHe1314/VexApp/releases)
+
+适用于 Windows 10 / 11 x64。目前没有购买商业代码签名，第一次打开时 SmartScreen 可能会拦一下，点“更多信息 → 仍要运行”即可。
+
 ## 现在能做什么
 
 - **关闭即隐藏到托盘**：点关闭不会退出，音乐继续放；托盘菜单里可以显示 / 隐藏主界面、播放暂停、上一首、下一首、开关迷你播放器、开机自启和退出。
@@ -97,7 +105,8 @@ VexApp/
 仓库带了一个工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
 - push 到 `main` / 提 PR：Ubuntu 上跑单元测试，Windows 上构建 NSIS + 便携版并上传 Artifact。
-- 推送 `v*` 标签（例如 `git tag v0.1.0 && git push origin v0.1.0`）：额外创建 GitHub Release，把安装包、便携版、`latest.yml` 和 blockmap 一起挂上去。
+- push 到 `main`：构建完成后，工作流会读取 `package.json` 里的版本号，创建或更新对应 tag（例如 `v0.1.0`）的 GitHub Release，把安装包、便携版、`latest.yml` 和 blockmap 一起挂上去；以后改了版本号再 push，就会自动发新版本。
+- 也可以手动触发 `workflow_dispatch`；PR 只跑测试和构建，不会发布 Release。
 
 自动更新配置写在 `package.json` 的 `build.publish` 里（`JakeHe1314/VexApp`）。安装版启动 8 秒后检查一次更新，之后每 6 小时检查一次；断网、代理或 GitHub 限流只写日志，不弹错误框。
 
