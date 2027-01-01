@@ -22,10 +22,12 @@
   const nextBtn = $('next');
   const favBtn = $('favBtn');
 
-  const COLLAPSED_WIDTH = 316;
-  const COLLAPSED_HEIGHT = 46;
-  const EXPANDED_WIDTH = 468;
-  const EXPANDED_HEIGHT = 128;
+  const COLLAPSED_WIDTH = 292;
+  const COLLAPSED_HEIGHT = 42;
+  const EXPANDED_WIDTH = 472;
+  const EXPANDED_HEIGHT = 136;
+  const NOTICE_WIDTH = 396;
+  const NOTICE_HEIGHT = 64;
   const CAPSULE_TOP = 8;
   const LEAVE_DELAY_MS = 380;
 
@@ -48,10 +50,10 @@
     enabled: true,
     autoCollapse: true,
     transientMs: 2000,
-    theme: 'glass',
+    theme: 'dynamic',
     opacity: 0.92,
     hideOnFullscreen: true,
-    resolvedTheme: 'glass'
+    resolvedTheme: 'dynamic'
   };
 
   let mode = 'collapsed';
@@ -66,6 +68,10 @@
   let ticker = 0;
   let lastCoverUrl = '__init__';
   let lastMarqueeText = '';
+  let entranceTimer = 0;
+  let swapTimer = 0;
+  let themeReady = false;
+  let entranceCount = 0;
 
   function fmt(seconds) {
     const s = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -77,9 +83,21 @@
     return typeof url === 'string' && /^(https?:|data:image\/)/i.test(url);
   }
 
+  function pulseCover() {
+    if (swapTimer) clearTimeout(swapTimer);
+    coverBtn.classList.remove('is-swapping');
+    void coverBtn.offsetWidth;
+    coverBtn.classList.add('is-swapping');
+    swapTimer = setTimeout(function () {
+      swapTimer = 0;
+      coverBtn.classList.remove('is-swapping');
+    }, 460);
+  }
+
   function setCover(url) {
     const next = isValidCover(url) ? url : '';
     if (next === lastCoverUrl) return;
+    const previous = lastCoverUrl;
     lastCoverUrl = next;
     coverImg.classList.remove('is-broken');
     if (next) {
@@ -87,6 +105,7 @@
     } else {
       coverImg.removeAttribute('src');
     }
+    if (previous !== '__init__' && next && next !== previous) pulseCover();
   }
 
   coverImg.addEventListener('load', function () {
@@ -97,23 +116,40 @@
   });
 
   function resolveTheme() {
-    let theme = 'glass';
-    if (settings.theme === 'paper' || settings.theme === 'glass') {
+    let theme = 'dynamic';
+    if (settings.theme === 'paper' || settings.theme === 'glass' || settings.theme === 'dynamic') {
       theme = settings.theme;
     } else if (settings.theme === 'follow') {
       theme = state.appTheme === 'paper' ? 'paper' : 'glass';
-    } else if (settings.resolvedTheme === 'paper' || settings.resolvedTheme === 'glass') {
+    } else if (settings.resolvedTheme === 'paper' || settings.resolvedTheme === 'glass' || settings.resolvedTheme === 'dynamic') {
       theme = settings.resolvedTheme;
     }
     stage.dataset.theme = theme;
   }
 
+  function playEntrance() {
+    if (document.hidden) return;
+    if (entranceTimer) clearTimeout(entranceTimer);
+    stage.classList.remove('is-entering');
+    void capsule.offsetWidth;
+    stage.classList.add('is-entering');
+    entranceCount += 1;
+    stage.dataset.entranceCount = String(entranceCount);
+    entranceTimer = setTimeout(function () {
+      entranceTimer = 0;
+      stage.classList.remove('is-entering');
+    }, 940);
+  }
+
   function applySettings(raw) {
     if (!raw || typeof raw !== 'object') return;
+    const prevTheme = stage.dataset.theme;
     Object.assign(settings, raw);
     const alpha = Number(settings.opacity);
     stage.style.setProperty('--alpha', String(Number.isFinite(alpha) ? Math.min(1, Math.max(0.5, alpha)) : 0.92));
     resolveTheme();
+    if (themeReady && stage.dataset.theme !== prevTheme) playEntrance();
+    themeReady = true;
     if (settings.autoCollapse && !pointerInside && !notice && mode === 'expanded') scheduleCollapse();
   }
 
@@ -236,6 +272,7 @@
     }
     const text = String(event.text || '').trim().slice(0, 100);
     if (!text) return;
+    if (event.kind === 'preview' || event.kind === 'entrance') playEntrance();
     const duration = Math.min(2500, Math.max(1500, Number(event.duration) || Number(settings.transientMs) || 2000));
     if (noticeTimer) clearTimeout(noticeTimer);
     notice = { kind: String(event.kind || 'info'), text: text };
@@ -310,7 +347,9 @@
     let left = cur.left, top = cur.top, right = cur.right, bottom = cur.bottom;
     const target = mode === 'collapsed'
       ? { w: COLLAPSED_WIDTH, h: COLLAPSED_HEIGHT }
-      : { w: EXPANDED_WIDTH, h: EXPANDED_HEIGHT };
+      : mode === 'notice'
+        ? { w: NOTICE_WIDTH, h: NOTICE_HEIGHT }
+        : { w: EXPANDED_WIDTH, h: EXPANDED_HEIGHT };
     const tx = (window.innerWidth - target.w) / 2;
     left = Math.min(left, tx);
     right = Math.max(right, tx + target.w);
@@ -367,7 +406,10 @@
   document.addEventListener('visibilitychange', function () {
     stage.classList.toggle('is-hidden', document.hidden);
     if (document.hidden) stopTicker();
-    else syncTicker();
+    else {
+      syncTicker();
+      playEntrance();
+    }
   });
 
   function openMain() {
@@ -435,4 +477,7 @@
   applySettings(settings);
   renderState(state);
   setMode('collapsed', true);
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () { playEntrance(); });
+  });
 })();

@@ -23,13 +23,13 @@ function baseState(over) {
   }, over || {});
 }
 
-test('默认设置符合 v0.1.2 灵动岛约定', () => {
+test('默认设置符合 v0.1.3 苹果动态岛约定', () => {
   const s = normalizeIslandSettings(null);
   assert.deepEqual(s, DEFAULT_ISLAND_SETTINGS);
   assert.equal(s.enabled, true);
   assert.equal(s.autoCollapse, true);
   assert.equal(s.transientMs, 2000);
-  assert.equal(s.theme, 'glass');
+  assert.equal(s.theme, 'dynamic');
   assert.equal(s.opacity, 0.92);
   assert.equal(s.hideOnFullscreen, true);
 });
@@ -43,7 +43,7 @@ test('设置清洗会夹取时长、透明度和非法主题', () => {
   assert.equal(s.enabled, true);
   assert.equal(s.autoCollapse, false);
   assert.equal(s.transientMs, 2500);
-  assert.equal(s.theme, 'glass');
+  assert.equal(s.theme, 'dynamic');
   assert.equal(s.opacity, 0.5);
   assert.equal(s.screenId, '123');
   assert.equal(s.hideOnFullscreen, true);
@@ -52,6 +52,17 @@ test('设置清洗会夹取时长、透明度和非法主题', () => {
   assert.equal(normalizeIslandSettings({ transientMs: 100, opacity: 2 }).transientMs, 1500);
   assert.equal(normalizeIslandSettings({ opacity: 2 }).opacity, 1);
   assert.equal(normalizeIslandSettings({ theme: 'paper', opacity: 0.755 }).opacity, 0.76);
+});
+
+test('旧版 glass 默认主题升级时迁移为苹果动态岛，用户主动选择则保留', () => {
+  assert.equal(normalizeIslandSettings({ theme: 'glass' }).theme, 'dynamic');
+  assert.equal(normalizeIslandSettings({ theme: 'glass', themeVersion: 1 }).theme, 'dynamic');
+  assert.equal(normalizeIslandSettings({ theme: 'glass', themeVersion: 2 }).theme, 'glass');
+  assert.equal(normalizeIslandSettings({ theme: 'paper' }).theme, 'paper');
+  assert.equal(normalizeIslandSettings({ theme: 'follow' }).theme, 'follow');
+  const upgraded = mergeIslandSettings(normalizeIslandSettings(null), { theme: 'glass' });
+  assert.equal(upgraded.theme, 'glass');
+  assert.equal(upgraded.themeVersion, 2);
 });
 
 test('切换显示器时重置到新屏幕顶部居中，普通修改保留位置', () => {
@@ -111,12 +122,14 @@ test('窗口位置换算成相对显示器的偏移，不写死绝对像素', ()
   assert.equal(rel.offsetY, 80);
 });
 
-test('主题解析支持跟随 Vex 当前主题', () => {
+test('主题解析支持苹果动态岛与跟随 Vex 当前主题', () => {
+  assert.equal(resolveIslandTheme('dynamic', 'paper'), 'dynamic');
   assert.equal(resolveIslandTheme('glass', 'paper'), 'glass');
   assert.equal(resolveIslandTheme('paper', 'glass'), 'paper');
   assert.equal(resolveIslandTheme('follow', 'paper'), 'paper');
   assert.equal(resolveIslandTheme('follow', 'glass'), 'glass');
   assert.equal(resolveIslandTheme('follow', ''), 'glass');
+  assert.equal(resolveIslandTheme('unknown', 'paper'), 'dynamic');
 });
 
 test('临时展开提示优先切歌，其次收藏、音量、播放状态', () => {

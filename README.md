@@ -1,20 +1,20 @@
 # VexApp
 
-Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音乐播放器装进 Electron 里，然后补齐真正桌面应用该有的东西：**Vex Island 桌面灵动岛**、纸片播放栏、迷你播放器、系统托盘、媒体键、任务栏缩略图按钮、自动更新，以及一套收紧过的安全边界。
+Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音乐播放器装进 Electron 里，然后补齐真正桌面应用该有的东西：**苹果动态岛风格的 Vex Island 桌面灵动岛**、纸片播放栏、迷你播放器、系统托盘、媒体键、任务栏缩略图按钮、自动更新，以及一套收紧过的安全边界。
 
 网页本体来自 [Vex-Music](https://github.com/JakeHe1314/Vex-Music) 的 2027 新年特别版，纸片主题、玻璃万花筒开场、沉浸歌词、曲库抽屉、收藏和本地存储都原样保留。VexApp 只通过网页自己的 `window.__VEX__` 和 `VexStore` 接口读取状态、发送播放命令，不重写网页播放器。
 
-当前版本：**v0.1.2**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.2)）。
+当前版本：**v0.1.3**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.3)）。
 
 <p align="center">
-  <img src="docs/hero.png" alt="VexApp v0.1.2：纸片播放器界面与 Vex Island 桌面灵动岛" width="900">
+  <img src="docs/hero.png" alt="VexApp v0.1.3：纸片播放器界面与苹果动态岛风格的 Vex Island" width="900">
 </p>
 
 ## 下载安装
 
-- [VexApp v0.1.2 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.2/VexApp-Setup-0.1.2.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
-- [VexApp v0.1.2 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.2/VexApp-0.1.2-portable.exe)：免安装，双击就能用，不参与自动更新
-- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.2/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
+- [VexApp v0.1.3 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.3/VexApp-Setup-0.1.3.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
+- [VexApp v0.1.3 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.3/VexApp-0.1.3-portable.exe)：免安装，双击就能用，不参与自动更新
+- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.3/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
 - [全部 Releases](https://github.com/JakeHe1314/VexApp/releases)
 
 适用于 Windows 10 / 11 x64。
@@ -39,41 +39,40 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 Release 页面附带 `SHA256SUMS.txt`。下载后在 PowerShell 里核对：
 
 ```powershell
-Get-FileHash .\VexApp-Setup-0.1.2.exe -Algorithm SHA256
+Get-FileHash .\VexApp-Setup-0.1.3.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.2-portable.exe` 即可。
+两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.3-portable.exe` 即可。
 
-### 从 v0.1.1 升级
+### 从旧版本升级
 
-- **v0.1.1 安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.2 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.2」。
-- **v0.1.1 便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.2-portable.exe` 覆盖旧文件就行。
-- 升级只替换程序本身，`prefs.json` 和网页的 `localStorage`（曲库、收藏、主题）都会保留；旧的 `islandVisible` 偏好会自动迁移成新灵动岛开关。
+- **v0.1.2 / v0.1.1 安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.3 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.3」。老版本直接升到 v0.1.3 也可以，不需要先装 v0.1.2。
+- **v0.1.2 / v0.1.1 便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.3-portable.exe` 覆盖旧文件就行。
+- 升级只替换程序本身，`prefs.json` 和网页的 `localStorage`（曲库、收藏、主题）都会保留；旧的 `islandVisible` 偏好会自动迁移成灵动岛开关，旧版默认的「玻璃胶囊」主题会一次性迁移成新的「苹果动态岛」风格，之后在桌面设置里手动选择玻璃 / 纸片 / 动态岛都会一直记住。
 
-## v0.1.2 更新了什么
+## v0.1.3 更新了什么
 
-一句话：**用新的 Vex Island 直接替换掉旧的「音乐灵动岛」和「原生桌面歌词」**，默认显示当前歌曲的真实封面，并补上了设置面板、鼠标穿透、不抢焦点、多屏定位和持久化。
+一句话：**把 Vex Island 改成苹果 Dynamic Island 那种纯黑胶囊**——弹簧形变、音频波形、真实专辑封面，并且启动、预览、重新显示和切换主题时都有入场动画。
 
-- **旧的桌面歌词整块移除**：`lyrics/` 目录、歌词窗口、歌词相关 IPC 和 preload API 都删掉了；网页里原来的「桌面歌词」按钮现在直接开关 Vex Island，按钮高亮状态也会同步。
-- **新的 Vex Island**：屏幕顶部居中的独立透明置顶胶囊，不占任务栏，平时用 `showInactive` 显示，不会抢键盘焦点。
-- **封面修好了**：以前那个橙色 V 方块只是兜底；现在收起态和展开态都会显示当前歌曲的封面，只有歌曲没有封面或者图片加载失败时才退回 V。
-- **三种状态**：收起态（细胶囊，小封面 + 播放状态点 + 歌名）、悬停/展开态（封面、歌名歌手、当前歌词、可拖动进度条、上一首 / 播放暂停 / 下一首 / 收藏）、临时提示态（切歌、暂停/播放、音量变化、收藏成功时短暂展开 1.5–2.5 秒后自动回落）。
-- **鼠标穿透**：窗口本体始终是「展开态最大尺寸 + 透明余量」，像素区域用 `setIgnoreMouseEvents(true, { forward: true })` 穿透；只有胶囊实际可见区域能点击，透明边缘不会挡住桌面或游戏。
-- **主窗口新增「桌面设置」面板**：工具栏齿轮按钮打开，里面有「桌面灵动岛」分组：启用开关、移出自动收起、临时展开时长、主题（玻璃 / 纸片 / 跟随 Vex）、透明度、显示屏幕、全屏时隐藏、预览灵动岛、重置位置。
-- **主题和位置**：默认玻璃胶囊，可切纸片风格（暖纸色 + 小胶带 + 纸纹）；窗口位置按 DIP 相对显示器居中记忆，换屏/分辨率变化会夹回屏幕内；多屏掉线自动回退到主屏。
-- **状态同步**：主进程做状态广播中心，主窗口、灵动岛、迷你播放器共享当前曲目、播放状态、进度、时长、音量、收藏、当前歌词句和 Vex 主题；进度 IPC 节流到 500ms。
-- **自动更新回归**：安装版仍然只用 `electron-updater` 检查、下载、重启安装；便携版继续禁用自动更新并提示手动下载；公开仓库不塞 token。发布前重新跑了更新状态机和安装包产物校验。
+- **苹果动态岛默认主题**：收起态是 292×42 的纯黑细胶囊，左侧 30px 专辑封面 + 歌名，右侧是四柱白色音频波形（播放时跳动，暂停时静止）；展开后变成 472×136 的纯黑大圆角卡片，封面放大到 52px，显示歌名、歌手、当前歌词、可拖动细进度条、上一首 / 白圆播放暂停 / 下一首 / 粉红收藏。
+- **弹簧形变动画**：展开 / 收起不是死板地改宽高，而是用带回弹的 `cubic-bezier(.18, 1.22, .28, 1)` 过渡宽度、高度、圆角和内边距；封面在 30px / 52px / 40px 之间弹簧缩放；展开面板里的文字、进度条和控制按钮交错上浮。
+- **入场动画**：窗口第一次显示、从隐藏恢复、点「预览灵动岛」以及切换主题时，胶囊会从屏幕上方带着缩放弹入（0.8 秒，过冲回弹），封面和文字、波形延迟进场；系统开启「减少动态效果」时自动关闭动画。
+- **临时提示更像 Live Activity**：切歌 / 暂停播放 / 音量变化 / 收藏成功时弹出 396×64 的宽胶囊，显示「封面 + 歌名 + 已收藏 · 晴天」这类副标题，1.5–2.5 秒后自动收回；收起态不再显示小绿点，改成跳动波形。
+- **主题选择**：新增「苹果动态岛（默认）」主题，同时保留「玻璃胶囊」「纸片」「跟随 Vex 主题」；旧版默认玻璃主题首次升级会自动迁移成动态岛，之后手动选择玻璃或纸片不会被覆盖。
+- **设置面板和持久化**：桌面设置 → 桌面灵动岛 → 主题里选「苹果动态岛（默认）」，旁边有预览按钮会触发一次完整入场动画；主题、透明度、屏幕、自动收起、提示时长、全屏隐藏和位置都继续存在 `prefs.json`，自动更新重启后不丢。
+- **透明窗口性能与稳定性**：去掉了胶囊上的 `backdrop-filter` 背景模糊（透明置顶窗上很吃 GPU，远程桌面也容易发灰），保留半透明背景、细高光边缘和柔和阴影；窗口尺寸仍固定为 560×196，展开 / 收起只动 DOM，不频繁 `setBounds`。
+- **没动的部分**：网页播放器本体、纸片 / 玻璃主题、沉浸歌词、播放队列、迷你播放器、托盘、媒体键、自动更新策略和安全配置都原样保留；`npm test` 48 项全过，`npm run check:security` 通过，`npm run smoke` 冒烟全过。
 
 ## 界面预览
 
 ### Vex Island 四种状态
 
 <p align="center">
-  <img src="docs/island-overview.png" alt="Vex Island 四种状态：收起、临时提示、玻璃展开、纸片展开" width="860">
+  <img src="docs/island-overview.png" alt="Vex Island 四种状态：收起态、临时提示、苹果动态岛展开、纸片展开" width="860">
 </p>
 
-收起态只占顶部一条细胶囊，显示当前歌曲封面、播放状态点和歌名；鼠标移上去展开成完整控制条，歌词会跟着当前句更新；移出约 380ms 后自动收回。
+默认的苹果动态岛收起态只占顶部一条纯黑细胶囊，显示当前歌曲封面、歌名和四柱音频波形；鼠标移上去弹簧展开成完整控制条，歌词会跟着当前句更新；移出约 380ms 后自动收起。想换回玻璃或纸片风格，在桌面设置里切一下主题即可。
 
 ### 桌面设置面板
 
@@ -95,10 +94,10 @@ Get-Content .\SHA256SUMS.txt
 
 ## 现在能做什么
 
-- **Vex Island 桌面灵动岛**：独立无边框透明置顶窗，默认出现在选中显示器的顶部居中；收起时只显示当前歌曲封面、状态点和歌名，悬停展开进度条与控制按钮，移出自动收起；切歌、播放暂停、音量变化、收藏成功时短暂展开提示。
+- **Vex Island 桌面灵动岛（苹果动态岛风格）**：独立无边框透明置顶窗，默认出现在选中显示器的顶部居中；默认纯黑胶囊 + 弹簧形变 + 四柱音频波形 + 入场动画，收起时显示当前歌曲封面和歌名，悬停展开进度条与控制按钮，移出自动收起；切歌、播放暂停、音量变化、收藏成功时短暂展开提示。
 - **灵动岛不抢焦点、空白处穿透**：窗口 `focusable: false`，平时 `showInactive()`，不会抢主窗口、视频或游戏的键盘焦点；透明余量区域鼠标直接穿透，只有胶囊可见区域可点击（点击封面、标题或展开按钮才会显示并聚焦主窗口）。
 - **主窗口未开也能切歌**：主窗口隐藏到托盘或关掉后，灵动岛仍然能发播放/暂停、上一首、下一首命令；如果主窗口进程不在，主进程会临时拉起主窗口再发送命令。
-- **桌面设置面板**：主窗口工具栏齿轮按钮打开「桌面设置」，里面是「桌面灵动岛」分组，所有设置立即生效并自动保存到 `prefs.json`，重启或自动更新后不丢。
+- **桌面设置面板**：主窗口工具栏齿轮按钮打开「桌面设置」，里面是「桌面灵动岛」分组（主题可选苹果动态岛 / 玻璃 / 纸片 / 跟随 Vex），所有设置立即生效并自动保存到 `prefs.json`，重启或自动更新后不丢；预览按钮会重新播放入场动画。
 - **和网页原按钮打通**：网页里的「桌面歌词」按钮已经换成 Vex 灵动岛开关，点击直接开关灵动岛，按钮高亮跟着 `onIslandState` 走；普通浏览器打开网页时仍然走原来的画中画 fallback。
 - **关闭即隐藏到托盘**：点关闭不会退出，音乐继续放；托盘菜单可以显示 / 隐藏主界面、播放暂停、上一首、下一首、开关迷你播放器、开关桌面灵动岛、检查更新、开机自启和退出。
 - **自动更新（仅安装版）**：安装版后台走 `electron-updater` 检查、下载、重启安装；便携版完全不加载 electron-updater，只在托盘提示手动下载；开发模式直接关闭。更新状态机统一为 `idle / checking / available / downloading / downloaded / error`，渲染层只显示只读提示，检查、重试、重启安装、手动下载都在托盘菜单里操作。
@@ -136,12 +135,12 @@ Get-Content .\SHA256SUMS.txt
 
 ### Vex Island 的小细节
 
-- **主题**：玻璃胶囊是暖橙高光暗玻璃；纸片风格是暖纸色 + 顶部小胶带 + 点状纸纹；「跟随 Vex 主题」会跟着网页的 `data-vex-theme` 在纸片 / 玻璃之间切换。
+- **主题**：默认「苹果动态岛」是纯黑胶囊 + 白色圆键 + 粉红收藏 + 弹簧形变与入场动画；玻璃胶囊是暖橙高光暗玻璃；纸片风格是暖纸色 + 顶部小胶带 + 点状纸纹；「跟随 Vex 主题」会跟着网页的 `data-vex-theme` 在纸片 / 玻璃之间切换。旧版默认的玻璃主题升级后会一次性迁移成动态岛，之后可以随时手动切回去。
 - **透明度**：只影响胶囊背景，不会把文字和按钮一起变透明，调低后歌词和按钮仍然可读。
 - **全屏隐藏**：默认开启。主窗口进入全屏或网页全屏时灵动岛自动隐藏，退出全屏恢复。独占全屏游戏（DirectX 全屏）没有引入 Native 依赖做检测，遇到遮挡可以在桌面设置里关掉「启用桌面灵动岛」或关闭「全屏时隐藏」按自己习惯取舍。
 - **多屏和缩放**：按 Electron `screen` 的 DIP 坐标定位到选中屏幕顶部居中，兼容 Windows 125% / 150% 缩放；显示器增减、分辨率变化会自动重新计算，选中的屏幕不在了会回退到主屏。
 - **位置记忆**：保存的是「窗口中心相对显示器工作区中心的偏移」，不是写死的绝对像素；换分辨率后会夹回屏幕内。
-- **性能**：窗口尺寸固定为 560×196 画布，展开 / 收起只动 DOM 的 `width / height / opacity / transform`，不做 setBounds 动画，不会抖窗；隐藏或收起时不会跑不必要的进度 ticker；主进程每 500ms 才发一次状态。
+- **性能**：窗口尺寸固定为 560×196 画布，展开 / 收起只动 DOM 的 `width / height / opacity / transform`，不做 setBounds 动画，不会抖窗；透明窗不再用 `backdrop-filter`，避免软件渲染 / 远程桌面拖慢或崩溃；隐藏或收起时不会跑不必要的进度 ticker；主进程每 500ms 才发一次状态。
 
 ## 快速开始
 
@@ -150,7 +149,7 @@ Get-Content .\SHA256SUMS.txt
 ```bash
 npm install
 npm start              # 启动 VexApp
-npm test               # 运行 47 项单元测试
+npm test               # 运行 48 项单元测试
 npm run smoke          # 启动 Electron 做一轮冒烟自检（Linux 无头环境会自动套 xvfb-run）
 npm run check:security # 扫描仓库里的密钥、本地绝对路径和调试文件
 ```
@@ -173,12 +172,12 @@ npm run verify:release   # 校验 latest.yml / blockmap / 双 exe 并生成 SHA2
 npm run dist:dir         # 只打未压缩目录，用来本地排查打包问题
 ```
 
-构建产物（当前版本号 `0.1.2`）：
+构建产物（当前版本号 `0.1.3`）：
 
-- `dist/VexApp-Setup-0.1.2.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
-- `dist/VexApp-0.1.2-portable.exe`：免安装便携版
+- `dist/VexApp-Setup-0.1.3.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
+- `dist/VexApp-0.1.3-portable.exe`：免安装便携版
 - `dist/latest.yml`：自动更新元数据（version、安装包路径、sha512、size）
-- `dist/VexApp-Setup-0.1.2.exe.blockmap`：安装版差分更新块索引
+- `dist/VexApp-Setup-0.1.3.exe.blockmap`：安装版差分更新块索引
 - `dist/SHA256SUMS.txt`：两个 exe 的 SHA256 校验值
 
 ## 工程结构
@@ -235,7 +234,7 @@ VexApp/
 ```
 
 - **窗口**：`frame:false`、`transparent:true`、`alwaysOnTop:true`（`screen-saver` 层级）、`skipTaskbar:true`、`resizable:false`、`hasShadow:false`、`focusable:false`、`showInactive()`。
-- **不抖窗**：窗口固定 `560×196` DIP，胶囊实际尺寸收起 `316×46`、展开 `468×128`，全部在渲染层用 CSS 过渡完成；鼠标穿透按胶囊当前状态和展开态的并集矩形判断，只有命中胶囊才会关闭穿透。
+- **不抖窗**：窗口固定 `560×196` DIP，胶囊实际尺寸收起 `292×42`、展开 `472×136`、临时提示 `396×64`，全部在渲染层用 CSS 弹簧过渡完成；鼠标穿透按胶囊当前状态和展开态的并集矩形判断，只有命中胶囊才会关闭穿透。
 - **IPC 白名单**：灵动岛 → 主进程只有 `island:command`（`requestState / requestSettings / showMain / toggle / next / prev / stop / seekRatio / toggleFavorite`）和 `island:set-interactive`；主进程校验 `event.sender` 必须是灵动岛窗口。
 - **设置持久化**：`prefs.json` 里的 `island` 字段保存启用、自动收起、提示时长、主题、透明度、屏幕 ID、全屏隐藏和相对位置；旧版 `islandVisible / lyricsVisible` 会自动迁移。
 
@@ -271,8 +270,8 @@ VexApp/
 仓库带了一个工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
 - push 到 `main` / 提 PR：Ubuntu 上跑单元测试和 `npm run check:security`；Windows 上构建 NSIS + 便携版。
-- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.2.exe` 一致，确认 `VexApp-Setup-0.1.2.exe.blockmap` 和 `VexApp-0.1.2-portable.exe` 存在，生成 `SHA256SUMS.txt`。
-- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.2`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
+- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.3.exe` 一致，确认 `VexApp-Setup-0.1.3.exe.blockmap` 和 `VexApp-0.1.3-portable.exe` 存在，生成 `SHA256SUMS.txt`。
+- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.3`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
 - 也可以手动触发 `workflow_dispatch`；PR 只跑测试和构建，不会发布 Release。
 
 自动更新配置写在 `package.json` 的 `build.publish` 里（`JakeHe1314/VexApp`）。安装版启动 8 秒后检查一次更新，之后每 6 小时检查一次；断网、代理或 GitHub 限流进入 `error` 状态，只在托盘和右下角提示里给重试 / 手动下载入口，不弹阻塞对话框。
@@ -307,12 +306,13 @@ VexApp/
 - 读取更新快照：开发模式下 `runtime.mode: "dev"`、`supported: false`、`state: "idle"`；
 - 迷你播放器、Vex Island 两个辅助窗口能否创建并保持存活，`window.vexIsland` 白名单 API 是否就绪；
 - 用合成 `mousemove` 走一遍真实命中逻辑：移到胶囊内 → 渲染层模式变 `expanded`、主进程 `islandInteractive` 变 `true`；移到透明区域外 → 380ms 后回落 `collapsed`、`islandInteractive` 变 `false`；
+- 检查苹果动态岛默认主题、收起态 `292×42`、四柱波形、弹簧过渡属性以及入场动画计数（`style.ok: true`）；
 - 托盘是否初始化成功；
 - 媒体键成功注册了几个（Windows 正常应为 4）。
 
-当前环境（Linux + xvfb）里单元测试 **47 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
+当前环境（Linux + xvfb）里单元测试 **48 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`style.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
 
-`docs/` 里的截图就是这次冒烟实际截出来的：收起态显示真实封面、展开态显示歌词和进度条、临时提示显示「已收藏 · 晴天」、纸片主题显示胶带和纸纹，设置面板也能正常打开。
+`docs/` 里的截图就是这次冒烟实际截出来的：收起态显示纯黑胶囊、真实封面和音频波形，展开态显示歌词和进度条，临时提示显示「已收藏 · 晴天」，纸片主题显示胶带和纸纹，设置面板也能正常打开。
 
 ## 已知问题 / 下一步
 
@@ -321,11 +321,13 @@ VexApp/
 - 安装版自动更新依赖 GitHub Releases 可访问；如果网络被代理或限流阻断，托盘会停在 `error` 状态，可以重试或手动下载安装包覆盖安装。
 - 全屏隐藏依赖主窗口的 `enter-full-screen` / `enter-html-full-screen` 事件；独占全屏游戏没有引入原生依赖探测，遇到遮挡可以在桌面设置里关掉灵动岛，或者接受它只在主窗口全屏时隐藏。
 - 个别远程桌面或异常 DPI 缩放环境如果透明窗口显示发灰 / 错位，可以在桌面设置里关闭灵动岛，或者从托盘关掉，不影响主播放器。
+- 旧版默认的玻璃主题升级后会自动迁移成苹果动态岛；如果想继续用玻璃或纸片，在桌面设置 → 桌面灵动岛 → 主题里手动选一次就会一直保留。
 - 灵动岛临时提示的「收藏」状态依赖网页 `.fvheart` 按钮和 `VexStore`；如果以后网页大改收藏组件，需要同步更新探针和 `toggleFavorite` 脚本。
 - 后续想做的：灵动岛固定展开模式、全屏自动隐藏增强、迷你播放器音量与喜欢按钮、全局快捷键自定义、本地音乐文件夹扫描。
 
 ## 版本记录
 
+- [v0.1.3](docs/release-notes/v0.1.3.md)：Vex Island 苹果动态岛风格（纯黑胶囊、弹簧形变、音频波形、入场动画），主题持久化迁移与冒烟校验
 - [v0.1.2](docs/release-notes/v0.1.2.md)：Vex Island 桌面灵动岛替换旧灵动岛与桌面歌词；封面显示修复；桌面设置面板；安全与自动更新回归
 - [v0.1.1](docs/release-notes/v0.1.1.md)：自动更新收口（仅安装版启用）+ Electron 安全加固
 

@@ -874,7 +874,8 @@ function loadPrefs() {
   let initial = rawIsland;
   if (!rawIsland && legacyVisible === false) initial = { enabled: false };
   islandSettings = normalizeIslandSettings(initial);
-  if (prefs && ('islandVisible' in prefs || 'lyricsVisible' in prefs)) {
+  const themeMigrated = !!(rawIsland && Number(rawIsland.themeVersion) !== islandSettings.themeVersion);
+  if (prefs && ('islandVisible' in prefs || 'lyricsVisible' in prefs || themeMigrated)) {
     persistPrefs();
   }
 }
@@ -1636,6 +1637,12 @@ async function runSmokeTest() {
       leaveInteractive = !!islandInteractive;
     }
     const interactionOk = !!(hoverMode === 'expanded' && hoverInteractive && leaveMode === 'collapsed' && !leaveInteractive);
+    await sleep(520);
+    const islandStyle = islandAlive && islandReady ? await islandWindow.webContents.executeJavaScript(
+      '(function () { var stage = document.getElementById("stage"); var cap = document.getElementById("capsule"); var r = cap.getBoundingClientRect(); var cs = getComputedStyle(cap); return { theme: stage.dataset.theme, entranceCount: Number(stage.dataset.entranceCount) || 0, width: Math.round(r.width), height: Math.round(r.height), eqBars: document.querySelectorAll("#eq i").length, transition: cs.transitionProperty }; })()',
+      false
+    ).catch(() => null) : null;
+    const styleOk = !!(islandStyle && islandStyle.theme === 'dynamic' && islandStyle.entranceCount >= 1 && Math.abs(islandStyle.width - 292) <= 1 && Math.abs(islandStyle.height - 42) <= 1 && islandStyle.eqBars === 4 && /width/.test(islandStyle.transition) && /height/.test(islandStyle.transition));
 
     const shotDir = process.env.VEXAPP_SMOKE_SHOT_DIR;
     const shotModes = {};
@@ -1732,7 +1739,7 @@ async function runSmokeTest() {
         shotModes.paper = await islandMode();
         fs.writeFileSync(path.join(shotDir, 'island-paper.png'), (await islandWindow.webContents.capturePage()).toPNG());
 
-        updateIslandSettingsFromUi({ theme: 'glass' });
+        updateIslandSettingsFromUi({ theme: 'dynamic' });
         sendIslandEvent('collapse', '', 0);
         await sleep(220);
         await islandWindow.webContents.executeJavaScript(
@@ -1756,7 +1763,7 @@ async function runSmokeTest() {
       }
     }
 
-    const ok = !!(desktop && settingsUiOk && probe.ready && miniAlive && islandAlive && islandApiOk && islandSettingsOk && interactionOk && updateOk && noticeOk && mainWindow && !mainWindow.isDestroyed());
+    const ok = !!(desktop && settingsUiOk && probe.ready && miniAlive && islandAlive && islandApiOk && islandSettingsOk && interactionOk && styleOk && updateOk && noticeOk && mainWindow && !mainWindow.isDestroyed());
     console.log('VEXAPP_SMOKE ' + JSON.stringify({
       ok,
       desktop,
@@ -1767,6 +1774,7 @@ async function runSmokeTest() {
       islandApi: islandApiOk,
       islandSettings: islandSettingsOk,
       interaction: { ok: interactionOk, hoverMode, hoverInteractive, leaveMode, leaveInteractive },
+      style: { ok: styleOk, ...(islandStyle || {}) },
       shotModes,
       update: updateSnapshot,
       updateOk,
