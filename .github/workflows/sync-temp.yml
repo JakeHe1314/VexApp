@@ -30,6 +30,8 @@ jobs:
           shopt -s dotglob
           cp -a /tmp/vexsrc/. .
           shopt -u dotglob
+          # GITHUB_TOKEN cannot modify workflow files; restore .github to current HEAD.
+          git checkout -- .github
 
       - name: Verify extracted files
         run: |
@@ -41,7 +43,8 @@ jobs:
           test -f lib/update-notice.cjs
           test -f scripts/verify-release.mjs
           test -f docs/release-notes/v0.1.1.md
-          git status --short | head -40
+          git status --short > /tmp/vex-status.txt
+          head -40 /tmp/vex-status.txt || true
 
       - name: Commit and push to main
         run: |
