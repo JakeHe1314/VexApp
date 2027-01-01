@@ -30,6 +30,9 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Repository security scan
+        run: npm run check:security
+
   build-windows:
     needs: test
     runs-on: windows-latest
@@ -49,6 +52,9 @@ jobs:
       - name: Build NSIS installer and portable exe
         run: npm run dist
 
+      - name: Verify release artifacts
+        run: node scripts/verify-release.mjs
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -57,6 +63,7 @@ jobs:
             dist/*.exe
             dist/latest.yml
             dist/*.blockmap
+            dist/SHA256SUMS.txt
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -70,13 +77,39 @@ jobs:
           $version = $pkg.version
           $tag = "v$version"
           $files = @()
-          $files += Get-ChildItem -Path dist -Filter '*.exe' | ForEach-Object { $_.FullName }
+          $files += Get-ChildItem -Path dist -Filter '*.exe' | Sort-Object Name | ForEach-Object { $_.FullName }
           if (Test-Path -LiteralPath 'dist/latest.yml') { $files += (Resolve-Path -LiteralPath 'dist/latest.yml').Path }
-          $files += Get-ChildItem -Path dist -Filter '*.blockmap' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-          if (-not $files -or $files.Count -eq 0) { throw '没有找到可发布的构建产物' }
+          $files += Get-ChildItem -Path dist -Filter '*.blockmap' | Sort-Object Name | ForEach-Object { $_.FullName }
+          if (Test-Path -LiteralPath 'dist/SHA256SUMS.txt') { $files += (Resolve-Path -LiteralPath 'dist/SHA256SUMS.txt').Path }
+          if (-not $files -or $files.Count -lt 5) { throw "可发布的构建产物不完整：$($files.Count) 个" }
+
+          $notesFile = "docs/release-notes/v$version.md"
+          if (Test-Path -LiteralPath $notesFile) {
+            $notesArgs = @('--notes-file', (Resolve-Path -LiteralPath $notesFile).Path)
+          } else {
+            $notesArgs = @('--notes', "VexApp v$version - Windows installer and portable build. Installer supports auto-update; portable users should download the new exe manually.")
+          }
+
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag @files --target $env:GITHUB_SHA --title "VexApp v$version" --notes "VexApp v$version - Windows installer and portable build. Tray, media keys, mini player, auto-launch and auto-update."
+            gh release create $tag @files --target $env:GITHUB_SHA --title "VexApp v$version" @notesArgs
+            if ($LASTEXITCODE -ne 0) { throw "创建 Release $tag 失败" }
           } else {
             gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw "上传 Release $tag 资产失败" }
+            gh release edit $tag --title "VexApp v$version" @notesArgs
+            if ($LASTEXITCODE -ne 0) { throw "更新 Release $tag 说明失败" }
           }
+
+          $assets = gh release view $tag --json assets --jq '.assets[].name'
+          $expected = @(
+            "VexApp-Setup-$version.exe",
+            "VexApp-$version-portable.exe",
+            "latest.yml",
+            "VexApp-Setup-$version.exe.blockmap",
+            "SHA256SUMS.txt"
+          )
+          foreach ($name in $expected) {
+            if ($assets -notcontains $name) { throw "Release $tag 缺少资产：$name" }
+          }
+          Write-Host "Release $tag assets verified: $($expected -join ', ')"
