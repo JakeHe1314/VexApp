@@ -85,7 +85,7 @@ button:focus-visible, .bar:focus-visible {
 .cover-fallback {
   position: absolute;
   inset: 0;
-  display: grid;
+  display: none;
   place-items: center;
   font-size: 28px;
   font-weight: 800;
@@ -93,6 +93,9 @@ button:focus-visible, .bar:focus-visible {
   color: #fff6ec;
   text-shadow: 0 2px 8px rgba(120, 35, 0, .35);
 }
+
+.cover img:not([src]) + .cover-fallback,
+.cover img.is-broken + .cover-fallback { display: grid; }
 
 .info {
   min-width: 0;

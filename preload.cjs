@@ -2,7 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-// 只暴露只读的运行环境信息、桌面歌词开关桥和更新状态订阅。
+// 只暴露只读的运行环境信息、桌面灵动岛开关/设置桥和只读更新状态订阅。
 // 不向页面开放 ipcRenderer、require 或文件系统；更新操作只在主进程托盘里进行。
 contextBridge.exposeInMainWorld('vexDesktop', Object.freeze({
   isDesktop: true,
@@ -12,15 +12,39 @@ contextBridge.exposeInMainWorld('vexDesktop', Object.freeze({
     electron: process.versions.electron,
     chrome: process.versions.chrome
   }),
-  toggleLyrics() {
-    ipcRenderer.send('desktop:toggle-lyrics');
+  toggleIsland() {
+    ipcRenderer.send('desktop:toggle-island');
   },
-  onLyricsState(callback) {
+  onIslandState(callback) {
     if (typeof callback !== 'function') return;
-    ipcRenderer.removeAllListeners('desktop:lyrics-state');
-    ipcRenderer.on('desktop:lyrics-state', (_event, open) => {
+    ipcRenderer.removeAllListeners('desktop:island-state');
+    ipcRenderer.on('desktop:island-state', (_event, enabled) => {
       try {
-        callback(!!open);
+        callback(!!enabled);
+      } catch (_err) {
+        // 页面自身异常不影响主进程
+      }
+    });
+  },
+  getIslandSettings() {
+    return ipcRenderer.invoke('desktop:get-island-settings');
+  },
+  updateIslandSettings(patch) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return Promise.resolve(null);
+    return ipcRenderer.invoke('desktop:update-island-settings', patch);
+  },
+  previewIsland() {
+    return ipcRenderer.invoke('desktop:preview-island');
+  },
+  resetIslandPosition() {
+    return ipcRenderer.invoke('desktop:reset-island-position');
+  },
+  onIslandSettingsChanged(callback) {
+    if (typeof callback !== 'function') return;
+    ipcRenderer.removeAllListeners('desktop:island-settings-changed');
+    ipcRenderer.on('desktop:island-settings-changed', (_event, snapshot) => {
+      try {
+        callback(snapshot);
       } catch (_err) {
         // 页面自身异常不影响主进程
       }

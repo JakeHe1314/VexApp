@@ -9,7 +9,7 @@ const {
 } = require('../lib/media-bridge.cjs');
 
 test('只允许白名单里的媒体命令', () => {
-  assert.deepEqual([...ALLOWED_COMMANDS].sort(), ['next', 'prev', 'seekRatio', 'stop', 'toggle']);
+  assert.deepEqual([...ALLOWED_COMMANDS].sort(), ['next', 'prev', 'seekRatio', 'stop', 'toggle', 'toggleFavorite']);
   assert.equal(isAllowedCommand('toggle'), true);
   assert.equal(isAllowedCommand('exec'), false);
   assert.equal(isAllowedCommand('__proto__'), false);
@@ -28,6 +28,12 @@ test('切换歌曲脚本调用 Vex 自己的播放接口并带兜底按钮', () 
   const prev = buildCommandScript('prev');
   assert.match(prev, /V\.step\(-1\)/);
   assert.match(prev, /getElementById\('prev'\)/);
+
+  const fav = buildCommandScript('toggleFavorite');
+  assert.match(fav, /querySelector\('\.fvheart'\)/);
+  assert.match(fav, /\.click\(\)/);
+  assert.match(fav, /VexStore\.notify\('fav'\)/);
+  assert.match(fav, /getElementById\('vxdheart'\)/);
 });
 
 test('seekRatio 会被归一化到 0 到 1，不拼接任意字符串', () => {
@@ -113,10 +119,66 @@ test('normalizeState 清洗字段和非法封面地址', () => {
   assert.equal(https.currentTime, 0);
 
   assert.deepEqual(normalizeState(null), {
-    ready: false, hasTrack: false, title: '', artist: '', cover: '',
-    playing: false, currentTime: 0, duration: 0,
+    ready: false, hasTrack: false, trackId: '', title: '', artist: '', cover: '',
+    playing: false, currentTime: 0, duration: 0, volume: 80,
+    favorite: false, appTheme: '',
     lyric: { has: false, prev: '', text: '', next: '', lineStart: 0, lineEnd: 0, index: -1, count: 0 }
   });
+
+  const extra = normalizeState({
+    trackId: ' 1001 ', volume: 180, favorite: 1, appTheme: 'paper',
+    cover: 'data:image/webp;base64,AAAA', title: '晴天'
+  });
+  assert.equal(extra.trackId, '1001');
+  assert.equal(extra.volume, 100);
+  assert.equal(extra.favorite, true);
+  assert.equal(extra.appTheme, 'paper');
+  assert.equal(extra.cover, 'data:image/webp;base64,AAAA');
+
+  const badTheme = normalizeState({ volume: -10, appTheme: 'dark', cover: 'data:text/html,<script>' });
+  assert.equal(badTheme.volume, 0);
+  assert.equal(badTheme.appTheme, '');
+  assert.equal(badTheme.cover, '');
+});
+
+test('状态探针读取 VexStore 的音量、收藏、主题和封面字段', () => {
+  const probe = buildStateProbe();
+  const mockDocument = {
+    documentElement: { getAttribute: (name) => (name === 'data-vex-theme' ? 'paper' : null) },
+    getElementById: () => null
+  };
+  const heart = { getAttribute: () => 'true', classList: { contains: () => true } };
+  const mockWindow = {
+    VexStore: {
+      getState: () => ({
+        volume: 63,
+        fav: { demo: true },
+        trackId: 'demo'
+      })
+    },
+    __VEX__: {
+      cur: () => ({
+        dataset: { song: 'demo' },
+        querySelector(sel) {
+          if (sel === '.meta .t') return { getAttribute: () => '晴天', textContent: '晴天' };
+          if (sel === '.meta .a') return { textContent: '周杰伦' };
+          if (sel === '.cover img') return { currentSrc: 'https://example.com/a.jpg', src: '' };
+          if (sel === '.fvheart') return heart;
+          return null;
+        }
+      }),
+      audio: () => ({ currentTime: 12, duration: 100, paused: false, volume: 0.7 }),
+      playing: () => true,
+      LYR: {}
+    }
+  };
+  const raw = new Function('window', 'document', `return ${probe}`)(mockWindow, mockDocument);
+  const s = normalizeState(raw);
+  assert.equal(s.trackId, 'demo');
+  assert.equal(s.volume, 63);
+  assert.equal(s.favorite, true);
+  assert.equal(s.appTheme, 'paper');
+  assert.equal(s.cover, 'https://example.com/a.jpg');
 });
 
 test('normalizeLyric 清洗歌词字段并截断超长文本', () => {

@@ -2,34 +2,70 @@
 
 (function () {
   const $ = (id) => document.getElementById(id);
-  const shell = $('shell');
-  const cover = $('cover');
-  const title = $('title');
-  const artist = $('artist');
-  const clock = $('clock');
-  const now = $('now');
-  const dur = $('dur');
-  const fill = $('fill');
-  const knob = $('knob');
-  const bar = $('bar');
-  const lyricsBtn = $('lyricsBtn');
   const api = window.vexIsland;
 
-  let state = {
+  const stage = $('stage');
+  const capsule = $('capsule');
+  const coverBtn = $('coverBtn');
+  const coverImg = $('coverImg');
+  const titleBtn = $('titleBtn');
+  const titleEl = $('title');
+  const titleLine = titleEl.parentElement;
+  const sublineEl = $('subline');
+  const openBtn = $('openBtn');
+  const collapseBtn = $('collapseBtn');
+  const progress = $('progress');
+  const nowEl = $('now');
+  const durEl = $('dur');
+  const prevBtn = $('prev');
+  const toggleBtn = $('toggle');
+  const nextBtn = $('next');
+  const favBtn = $('favBtn');
+
+  const COLLAPSED_WIDTH = 316;
+  const COLLAPSED_HEIGHT = 46;
+  const EXPANDED_WIDTH = 468;
+  const EXPANDED_HEIGHT = 128;
+  const CAPSULE_TOP = 8;
+  const LEAVE_DELAY_MS = 380;
+
+  const state = {
     ready: false,
     hasTrack: false,
+    trackId: '',
     title: '',
     artist: '',
     cover: '',
     playing: false,
     currentTime: 0,
     duration: 0,
-    lyricsOpen: false
+    volume: 80,
+    favorite: false,
+    appTheme: '',
+    lyric: { has: false, prev: '', text: '', next: '', lineStart: 0, lineEnd: 0, index: -1, count: 0 }
   };
-  let lastCover = '';
-  let receivedAt = performance.now();
-  let expanded = false;
+  const settings = {
+    enabled: true,
+    autoCollapse: true,
+    transientMs: 2000,
+    theme: 'glass',
+    opacity: 0.92,
+    hideOnFullscreen: true,
+    resolvedTheme: 'glass'
+  };
+
+  let mode = 'collapsed';
+  let pointerInside = false;
+  let suppressHoverUntilLeave = false;
+  let interactive = false;
   let collapseTimer = 0;
+  let noticeTimer = 0;
+  let notice = null;
+  let receivedAt = performance.now();
+  let scrubbing = false;
+  let ticker = 0;
+  let lastCoverUrl = '__init__';
+  let lastMarqueeText = '';
 
   function fmt(seconds) {
     const s = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -37,122 +73,366 @@
     return m + ':' + String(s % 60).padStart(2, '0');
   }
 
+  function isValidCover(url) {
+    return typeof url === 'string' && /^(https?:|data:image\/)/i.test(url);
+  }
+
   function setCover(url) {
-    if (url === lastCover) return;
-    lastCover = url;
-    cover.classList.remove('is-broken');
-    if (url && /^(https?:|data:)/i.test(url)) {
-      cover.src = url;
+    const next = isValidCover(url) ? url : '';
+    if (next === lastCoverUrl) return;
+    lastCoverUrl = next;
+    coverImg.classList.remove('is-broken');
+    if (next) {
+      coverImg.src = next;
     } else {
-      cover.removeAttribute('src');
+      coverImg.removeAttribute('src');
     }
   }
 
-  cover.addEventListener('error', function () {
-    cover.classList.add('is-broken');
+  coverImg.addEventListener('load', function () {
+    coverImg.classList.remove('is-broken');
+  });
+  coverImg.addEventListener('error', function () {
+    coverImg.classList.add('is-broken');
   });
 
+  function resolveTheme() {
+    let theme = 'glass';
+    if (settings.theme === 'paper' || settings.theme === 'glass') {
+      theme = settings.theme;
+    } else if (settings.theme === 'follow') {
+      theme = state.appTheme === 'paper' ? 'paper' : 'glass';
+    } else if (settings.resolvedTheme === 'paper' || settings.resolvedTheme === 'glass') {
+      theme = settings.resolvedTheme;
+    }
+    stage.dataset.theme = theme;
+  }
+
+  function applySettings(raw) {
+    if (!raw || typeof raw !== 'object') return;
+    Object.assign(settings, raw);
+    const alpha = Number(settings.opacity);
+    stage.style.setProperty('--alpha', String(Number.isFinite(alpha) ? Math.min(1, Math.max(0.5, alpha)) : 0.92));
+    resolveTheme();
+    if (settings.autoCollapse && !pointerInside && !notice && mode === 'expanded') scheduleCollapse();
+  }
+
+  function updateSubline() {
+    if (notice) {
+      sublineEl.textContent = notice.text;
+      return;
+    }
+    if (!state.hasTrack) {
+      sublineEl.textContent = '还没点歌';
+      return;
+    }
+    const artist = String(state.artist || '').trim();
+    const lyricText = state.lyric && state.lyric.has ? String(state.lyric.text || '').trim() : '';
+    const parts = [];
+    if (artist) parts.push(artist);
+    if (lyricText) parts.push(lyricText);
+    sublineEl.textContent = parts.join(' · ') || '正在播放';
+  }
+
+  function updateMarquee(force) {
+    if (mode !== 'collapsed') {
+      titleLine.classList.remove('marquee');
+      lastMarqueeText = '';
+      return;
+    }
+    const text = titleEl.textContent || '';
+    if (!force && text === lastMarqueeText && titleLine.classList.contains('marquee')) return;
+    lastMarqueeText = text;
+    const overflow = titleEl.scrollWidth - titleLine.clientWidth;
+    if (state.hasTrack && overflow > 4) {
+      titleLine.style.setProperty('--marquee-shift', '-' + Math.ceil(overflow) + 'px');
+      titleLine.style.setProperty('--marquee-duration', Math.max(5, Math.min(14, overflow / 18 + 4)).toFixed(1) + 's');
+      titleLine.classList.add('marquee');
+    } else {
+      titleLine.classList.remove('marquee');
+    }
+  }
+
   function estimateTime() {
-    const base = Math.max(0, Number(state.currentTime) || 0);
     const duration = Math.max(0, Number(state.duration) || 0);
-    const elapsed = state.playing ? (performance.now() - receivedAt) / 1000 : 0;
-    const t = base + elapsed;
+    let t = Math.max(0, Number(state.currentTime) || 0);
+    if (state.playing) t += (performance.now() - receivedAt) / 1000;
     return duration > 0 ? Math.max(0, Math.min(t, duration)) : Math.max(0, t);
   }
 
-  function paintTime() {
-    const has = !!state.hasTrack;
+  function paintProgress(atSeconds) {
+    if (!state.hasTrack) {
+      progress.value = '0';
+      progress.style.setProperty('--pct', '0%');
+      nowEl.textContent = '0:00';
+      durEl.textContent = '0:00';
+      progress.setAttribute('aria-valuetext', '0:00 / 0:00');
+      return;
+    }
     const duration = Math.max(0, Number(state.duration) || 0);
-    const current = has ? estimateTime() : 0;
-    const ratio = duration > 0 ? Math.max(0, Math.min(1, current / duration)) : 0;
-    const pct = (ratio * 100).toFixed(2);
-    fill.style.width = pct + '%';
-    knob.style.left = pct + '%';
-    clock.textContent = has ? fmt(current) : '0:00';
-    now.textContent = has ? fmt(current) : '0:00';
-    dur.textContent = has ? fmt(duration) : '0:00';
-    bar.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
-    bar.setAttribute('aria-valuetext', fmt(current) + ' / ' + fmt(duration));
-  }
-
-  function render(next) {
-    if (!next || typeof next !== 'object') return;
-    state = Object.assign({}, state, next);
-    receivedAt = performance.now();
-    const has = !!state.hasTrack;
-    shell.classList.toggle('is-empty', !has);
-    shell.classList.toggle('is-playing', has && !!state.playing);
-    title.textContent = has ? (state.title || '未知歌曲') : 'Vex 音乐';
-    artist.textContent = has ? (state.artist || 'Vex 音乐') : '还没点歌';
-    setCover(has ? (state.cover || '') : '');
-    lyricsBtn.classList.toggle('is-on', !!state.lyricsOpen);
-    $('toggle').setAttribute('aria-label', state.playing ? '暂停' : '播放');
-    $('toggle').title = state.playing ? '暂停' : '播放';
-    paintTime();
-  }
-
-  function send(name, payload) {
-    if (!api) return;
-    try { api.command(name, payload); } catch (_err) {}
-  }
-
-  function setExpanded(next) {
-    const value = !!next;
-    if (value === expanded) return;
-    expanded = value;
-    shell.classList.toggle('expanded', value);
-    if (api && typeof api.setExpanded === 'function') {
-      try { api.setExpanded(value); } catch (_err) {}
+    if (!scrubbing) {
+      const cur = Math.max(0, Math.min(Number(atSeconds) || 0, duration || Number(atSeconds) || 0));
+      const ratio = duration > 0 ? cur / duration : 0;
+      const val = String(Math.round(ratio * 1000));
+      if (progress.value !== val) progress.value = val;
+      progress.style.setProperty('--pct', (ratio * 100).toFixed(2) + '%');
+      nowEl.textContent = fmt(cur);
+      durEl.textContent = fmt(duration);
+      progress.setAttribute('aria-valuetext', fmt(cur) + ' / ' + fmt(duration));
+    } else {
+      const ratio = Math.max(0, Math.min(1, (Number(progress.value) || 0) / 1000));
+      progress.style.setProperty('--pct', (ratio * 100).toFixed(2) + '%');
+      nowEl.textContent = fmt(ratio * duration);
+      durEl.textContent = fmt(duration);
+      progress.setAttribute('aria-valuetext', fmt(ratio * duration) + ' / ' + fmt(duration));
     }
   }
 
-  shell.addEventListener('mouseenter', function () {
-    clearTimeout(collapseTimer);
-    collapseTimer = 0;
-    setExpanded(true);
-  });
-
-  shell.addEventListener('mouseleave', function () {
-    clearTimeout(collapseTimer);
-    collapseTimer = setTimeout(function () {
-      collapseTimer = 0;
-      setExpanded(false);
-    }, 240);
-  });
-
-  $('toggle').addEventListener('click', function () { send('toggle'); });
-  $('prev').addEventListener('click', function () { send('prev'); });
-  $('next').addEventListener('click', function () { send('next'); });
-  $('coverBtn').addEventListener('click', function () { send('showMain'); });
-  $('mainBtn').addEventListener('click', function () { send('showMain'); });
-  lyricsBtn.addEventListener('click', function () { send('toggleLyrics'); });
-
-  function seekByRatio(ratio) {
-    if (!state.hasTrack || !(state.duration > 0)) return;
-    send('seekRatio', Math.max(0, Math.min(1, ratio)));
+  function stopTicker() {
+    if (ticker) {
+      clearInterval(ticker);
+      ticker = 0;
+    }
   }
 
-  bar.addEventListener('click', function (event) {
-    if (!state.hasTrack || !(state.duration > 0)) return;
-    const rect = bar.getBoundingClientRect();
-    if (!rect.width) return;
-    seekByRatio((event.clientX - rect.left) / rect.width);
+  function syncTicker() {
+    const should = mode !== 'collapsed' && state.hasTrack && state.playing && !scrubbing && !document.hidden;
+    if (should && !ticker) {
+      ticker = setInterval(function () {
+        if (document.hidden) return;
+        paintProgress(estimateTime());
+      }, 250);
+    } else if (!should && ticker) {
+      stopTicker();
+    }
+  }
+
+  function setMode(next, force) {
+    if (next !== 'collapsed' && next !== 'expanded' && next !== 'notice') next = 'collapsed';
+    if (mode === next && !force) {
+      updateSubline();
+      syncTicker();
+      return;
+    }
+    mode = next;
+    stage.dataset.mode = mode;
+    updateSubline();
+    updateMarquee(true);
+    syncTicker();
+    if (mode === 'collapsed') {
+      setTimeout(function () {
+        if (mode === 'collapsed') updateMarquee(true);
+      }, 340);
+    }
+  }
+
+  function showNotice(event) {
+    if (!event || typeof event !== 'object') return;
+    if (event.kind === 'collapse') {
+      clearNotice();
+      if (pointerInside) setInteractive(false);
+      setMode('collapsed', true);
+      return;
+    }
+    const text = String(event.text || '').trim().slice(0, 100);
+    if (!text) return;
+    const duration = Math.min(2500, Math.max(1500, Number(event.duration) || Number(settings.transientMs) || 2000));
+    if (noticeTimer) clearTimeout(noticeTimer);
+    notice = { kind: String(event.kind || 'info'), text: text };
+    stage.dataset.notice = notice.kind;
+    setMode('notice', true);
+    noticeTimer = setTimeout(function () {
+      noticeTimer = 0;
+      notice = null;
+      stage.dataset.notice = '';
+      updateSubline();
+      if (pointerInside || !settings.autoCollapse) setMode('expanded');
+      else setMode('collapsed');
+    }, duration);
+  }
+
+  function clearNotice() {
+    if (noticeTimer) {
+      clearTimeout(noticeTimer);
+      noticeTimer = 0;
+    }
+    notice = null;
+    stage.dataset.notice = '';
+  }
+
+  function renderState(next) {
+    if (!next || typeof next !== 'object') return;
+    Object.assign(state, next);
+    receivedAt = performance.now();
+
+    const has = !!state.hasTrack;
+    const playing = has && !!state.playing;
+    stage.classList.toggle('is-empty', !has);
+    stage.classList.toggle('is-playing', playing);
+    capsule.classList.toggle('is-playing', playing);
+
+    titleEl.textContent = has ? (String(state.title || '').trim() || '未知歌曲') : 'Vex 音乐';
+    setCover(has ? state.cover : '');
+
+    resolveTheme();
+
+    prevBtn.disabled = !has;
+    toggleBtn.disabled = !has;
+    nextBtn.disabled = !has;
+    favBtn.disabled = !has;
+    progress.disabled = !has;
+    toggleBtn.title = playing ? '暂停' : '播放';
+    toggleBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
+
+    const favOn = has && !!state.favorite;
+    favBtn.classList.toggle('is-on', favOn);
+    favBtn.setAttribute('aria-pressed', favOn ? 'true' : 'false');
+    favBtn.title = favOn ? '取消收藏' : '收藏';
+    favBtn.setAttribute('aria-label', favOn ? '取消收藏' : '收藏这首歌');
+
+    updateSubline();
+    paintProgress(estimateTime());
+    updateMarquee();
+    syncTicker();
+  }
+
+  function setInteractive(next) {
+    next = !!next;
+    if (interactive === next) return;
+    interactive = next;
+    if (api && typeof api.setInteractive === 'function') {
+      try { api.setInteractive(interactive); } catch (_err) {}
+    }
+  }
+
+  function getHitRect() {
+    const cur = capsule.getBoundingClientRect();
+    let left = cur.left, top = cur.top, right = cur.right, bottom = cur.bottom;
+    const target = mode === 'collapsed'
+      ? { w: COLLAPSED_WIDTH, h: COLLAPSED_HEIGHT }
+      : { w: EXPANDED_WIDTH, h: EXPANDED_HEIGHT };
+    const tx = (window.innerWidth - target.w) / 2;
+    left = Math.min(left, tx);
+    right = Math.max(right, tx + target.w);
+    top = Math.min(top, CAPSULE_TOP);
+    bottom = Math.max(bottom, CAPSULE_TOP + target.h);
+    const pad = 3;
+    return { left: left - pad, top: top - pad, right: right + pad, bottom: bottom + pad };
+  }
+
+  function pointInside(x, y) {
+    const r = getHitRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
+  function scheduleCollapse() {
+    if (!settings.autoCollapse || notice || mode === 'collapsed') return;
+    if (collapseTimer) clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(function () {
+      collapseTimer = 0;
+      if (pointerInside || notice) return;
+      if (settings.autoCollapse) setMode('collapsed');
+    }, LEAVE_DELAY_MS);
+  }
+
+  function onPointerMove(x, y) {
+    const inside = pointInside(x, y);
+    if (inside) {
+      if (!pointerInside) pointerInside = true;
+      if (!interactive) setInteractive(true);
+      if (suppressHoverUntilLeave) return;
+      if (collapseTimer) {
+        clearTimeout(collapseTimer);
+        collapseTimer = 0;
+      }
+      if (!notice && mode === 'collapsed') setMode('expanded');
+    } else {
+      if (pointerInside) pointerInside = false;
+      suppressHoverUntilLeave = false;
+      if (interactive) setInteractive(false);
+      scheduleCollapse();
+    }
+  }
+
+  window.addEventListener('mousemove', function (event) {
+    onPointerMove(event.clientX, event.clientY);
+  }, { passive: true });
+
+  document.addEventListener('mouseleave', function () {
+    pointerInside = false;
+    setInteractive(false);
+    scheduleCollapse();
   });
 
-  bar.addEventListener('keydown', function (event) {
-    if (!state.hasTrack || !(state.duration > 0)) return;
-    const cur = state.currentTime / state.duration;
-    if (event.key === 'ArrowLeft') { event.preventDefault(); seekByRatio(cur - 0.05); }
-    else if (event.key === 'ArrowRight') { event.preventDefault(); seekByRatio(cur + 0.05); }
-    else if (event.key === 'Home') { event.preventDefault(); seekByRatio(0); }
-    else if (event.key === 'End') { event.preventDefault(); seekByRatio(0.999); }
+  document.addEventListener('visibilitychange', function () {
+    stage.classList.toggle('is-hidden', document.hidden);
+    if (document.hidden) stopTicker();
+    else syncTicker();
   });
 
-  setInterval(function () {
-    if (state.hasTrack && state.playing) paintTime();
-  }, 120);
+  function openMain() {
+    if (api && typeof api.showMain === 'function') {
+      try { api.showMain(); } catch (_err) {}
+    }
+  }
 
-  if (api && typeof api.onState === 'function') api.onState(render);
-  if (api && typeof api.requestState === 'function') api.requestState();
-  render(state);
+  function sendCommand(name, payload) {
+    if (!api || typeof api.command !== 'function') return;
+    try { api.command(name, payload); } catch (_err) {}
+  }
+
+  coverBtn.addEventListener('click', openMain);
+  titleBtn.addEventListener('click', openMain);
+  openBtn.addEventListener('click', openMain);
+
+  collapseBtn.addEventListener('click', function (event) {
+    event.stopPropagation();
+    clearNotice();
+    updateSubline();
+    suppressHoverUntilLeave = true;
+    setMode('collapsed', true);
+  });
+
+  prevBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('prev'); });
+  nextBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('next'); });
+  toggleBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('toggle'); });
+  favBtn.addEventListener('click', function () { if (state.hasTrack) sendCommand('toggleFavorite'); });
+
+  function finishScrub(commit) {
+    if (!scrubbing) return;
+    scrubbing = false;
+    progress.classList.remove('is-scrubbing');
+    const ratio = Math.max(0, Math.min(1, (Number(progress.value) || 0) / 1000));
+    if (commit && state.hasTrack && state.duration > 0) sendCommand('seekRatio', ratio);
+    paintProgress(estimateTime());
+    syncTicker();
+  }
+
+  progress.addEventListener('pointerdown', function () {
+    if (!state.hasTrack || !(state.duration > 0)) return;
+    scrubbing = true;
+    progress.classList.add('is-scrubbing');
+    stopTicker();
+  });
+  progress.addEventListener('input', function () {
+    if (!state.hasTrack) return;
+    scrubbing = true;
+    paintProgress(estimateTime());
+  });
+  progress.addEventListener('change', function () { finishScrub(true); });
+  progress.addEventListener('pointerup', function () { finishScrub(true); });
+  progress.addEventListener('pointercancel', function () { finishScrub(false); });
+  window.addEventListener('pointerup', function () { if (scrubbing) finishScrub(true); });
+
+  if (api) {
+    if (typeof api.onState === 'function') api.onState(renderState);
+    if (typeof api.onSettings === 'function') api.onSettings(applySettings);
+    if (typeof api.onEvent === 'function') api.onEvent(showNotice);
+    if (typeof api.requestSettings === 'function') api.requestSettings();
+    if (typeof api.requestState === 'function') api.requestState();
+  }
+
+  applySettings(settings);
+  renderState(state);
+  setMode('collapsed', true);
 })();

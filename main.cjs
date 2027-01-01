@@ -16,6 +16,11 @@ const {
   openExternalIfAllowed, isSameDocumentUrl, createSecureWebPreferences
 } = require('./lib/security.cjs');
 const { buildUpdateNoticeScript } = require('./lib/update-notice.cjs');
+const { buildDesktopSettingsScript } = require('./lib/desktop-settings.cjs');
+const {
+  ISLAND_WINDOW, normalizeIslandSettings, mergeIslandSettings, computeIslandLayout,
+  relativeIslandPosition, resolveIslandTheme, detectIslandNotice
+} = require('./lib/island-config.cjs');
 
 const APP_NAME = 'VexApp';
 const APP_TITLE = 'VexApp · Vex 音乐';
@@ -24,9 +29,6 @@ const RUNTIME_INFO = Object.freeze(getRuntimeInfo({ app }));
 const ICON_PATH = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const TRAY_ICON_PATH = path.join(__dirname, 'build', 'tray.png');
 const STATE_POLL_MS = 500;
-const ISLAND_COLLAPSED = Object.freeze({ width: 376, height: 58 });
-const ISLAND_EXPANDED = Object.freeze({ width: 476, height: 132 });
-const LYRICS_SIZE = Object.freeze({ width: 860, height: 236 });
 
 app.setName(APP_NAME);
 // 和网页端保持一致：首次用户手势前不创建 / 解锁音频上下文
@@ -39,14 +41,15 @@ let miniWindow = null;
 let miniReady = false;
 let islandWindow = null;
 let islandReady = false;
-let islandExpanded = false;
-let islandBase = null;
-let islandAnimTimer = null;
-let islandBoundsSaveTimer = null;
-let lyricsWindow = null;
-let lyricsReady = false;
-let lyricsLocked = false;
-let lyricsBoundsSaveTimer = null;
+let islandInteractive = false;
+let islandSettings = normalizeIslandSettings(null);
+let islandPositionSaveTimer = null;
+let islandPreviewTimer = null;
+let islandPreviewPending = null;
+let islandEventSeq = 0;
+let islandDisplayListenersBound = false;
+let mainHtmlFullscreen = false;
+let pendingMediaCommand = null;
 let tray = null;
 let stateStore = null;
 let updater = null;
@@ -127,7 +130,6 @@ function init() {
 
   registerMiniIpc();
   registerIslandIpc();
-  registerLyricsIpc();
   registerDesktopBridgeIpc();
 
   updater = createUpdater({
@@ -138,10 +140,10 @@ function init() {
   createMainWindow();
   createTray();
   registerMediaShortcuts();
+  bindIslandDisplayListeners();
 
-  // 音乐灵动岛默认开启；桌面歌词默认关闭，但会记住上次是否开着
-  if (prefs.islandVisible !== false) createIslandWindow();
-  if (prefs.lyricsVisible === true) createLyricsWindow();
+  // 桌面灵动岛按持久化设置恢复；默认开启
+  if (islandSettings.enabled) createIslandWindow();
   refreshTrayMenu(true);
 
   app.on('activate', () => {
@@ -217,6 +219,8 @@ function createMainWindow() {
   mainWindow.on('move', scheduleSaveMainState);
   mainWindow.on('maximize', scheduleSaveMainState);
   mainWindow.on('unmaximize', scheduleSaveMainState);
+  mainWindow.on('enter-full-screen', handleMainFullscreenChange);
+  mainWindow.on('leave-full-screen', handleMainFullscreenChange);
 
   mainWindow.on('close', (event) => {
     if (!isQuitting) {
@@ -231,18 +235,36 @@ function createMainWindow() {
   mainWindow.on('closed', () => {
     stopStatePolling();
     pageLoaded = false;
+    mainHtmlFullscreen = false;
     mainWindow = null;
     refreshTrayMenu(true);
   });
 
+  mainWindow.webContents.on('enter-html-full-screen', () => {
+    mainHtmlFullscreen = true;
+    handleMainFullscreenChange();
+  });
+  mainWindow.webContents.on('leave-html-full-screen', () => {
+    mainHtmlFullscreen = false;
+    handleMainFullscreenChange();
+  });
+
   mainWindow.webContents.on('did-finish-load', () => {
     pageLoaded = true;
+    mainHtmlFullscreen = false;
     startStatePolling();
     refreshTrayMenu(true);
     pollPlaybackState();
-    sendLyricsOpenStateToMain();
+    sendIslandEnabledStateToMain();
+    sendIslandSettingsToMain();
     sendUpdateStatusToRenderer();
     installUpdateNotice();
+    installDesktopSettings();
+    if (pendingMediaCommand) {
+      const pending = pendingMediaCommand;
+      pendingMediaCommand = null;
+      setTimeout(() => dispatchMediaCommand(pending.command, pending.payload), 600);
+    }
     if (IS_SMOKE) runSmokeTest();
   });
 
@@ -375,6 +397,13 @@ function installUpdateNotice() {
   });
 }
 
+function installDesktopSettings() {
+  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return;
+  mainWindow.webContents.executeJavaScript(buildDesktopSettingsScript(), true).catch((err) => {
+    console.warn('[VexApp] 注入桌面设置面板失败:', err && err.message);
+  });
+}
+
 function handleUpdateStatus() {
   refreshTrayMenu();
   sendUpdateStatusToRenderer();
@@ -453,27 +482,12 @@ function buildTrayTemplate() {
       click: toggleMiniWindow
     },
     {
-      label: '音乐灵动岛',
+      label: '桌面灵动岛（Vex Island）',
       type: 'checkbox',
-      checked: !!(islandWindow && !islandWindow.isDestroyed()),
+      checked: !!islandSettings.enabled,
       click: toggleIslandWindow
-    },
-    {
-      label: '桌面歌词',
-      type: 'checkbox',
-      checked: isLyricsOpen(),
-      click: toggleLyricsWindow
     }
   ];
-
-  if (isLyricsOpen()) {
-    template.push({
-      label: '锁定桌面歌词（鼠标穿透）',
-      type: 'checkbox',
-      checked: lyricsLocked,
-      click: (item) => setLyricsLocked(!!item.checked)
-    });
-  }
 
   const updateItems = buildUpdateMenuItems();
   if (updateItems.length) {
@@ -514,9 +528,8 @@ function refreshTrayMenu(force) {
     playbackState.playing,
     playbackState.title,
     !!(miniWindow && !miniWindow.isDestroyed()),
+    !!islandSettings.enabled,
     !!(islandWindow && !islandWindow.isDestroyed()),
-    isLyricsOpen(),
-    isLyricsOpen() ? lyricsLocked : null,
     updateStatus ? [
       updateStatus.state,
       updateStatus.version,
@@ -578,8 +591,18 @@ function withTimeout(promise, ms, fallback) {
 }
 
 function dispatchMediaCommand(command, payload) {
-  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return Promise.resolve(false);
   if (!isAllowedCommand(command)) return Promise.resolve(false);
+  // 主窗口被异常销毁或者页面尚未加载时，先把命令记下来；重新加载完成后自动补发，
+  // 保证隐藏到托盘、重启页面或者兜底重建时灵动岛仍能控制播放。
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    pendingMediaCommand = { command, payload };
+    createMainWindow();
+    return Promise.resolve(true);
+  }
+  if (!pageLoaded) {
+    pendingMediaCommand = { command, payload };
+    return Promise.resolve(true);
+  }
 
   let script;
   try {
@@ -594,7 +617,10 @@ function dispatchMediaCommand(command, payload) {
   });
 
   return withTimeout(run, 1500, false).then((ok) => {
-    if (ok) setTimeout(pollPlaybackState, 180);
+    if (ok) {
+      setTimeout(pollPlaybackState, 160);
+      setTimeout(pollPlaybackState, 480);
+    }
     return !!ok;
   });
 }
@@ -638,12 +664,15 @@ function applyPlaybackState(next) {
     updateThumbarButtons();
   }
   sendStateToFloating();
+
+  const notice = detectIslandNotice(prev, next);
+  if (notice) sendIslandEvent(notice.kind, notice.text, islandSettings.transientMs);
+  if (prev.appTheme !== next.appTheme) sendIslandSettings();
 }
 
 function sendStateToFloating() {
   sendStateToMini();
   sendStateToIsland();
-  sendStateToLyrics();
 }
 
 function updateThumbarButtons() {
@@ -826,7 +855,7 @@ function registerMiniIpc() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 偏好设置（灵动岛 / 桌面歌词开关记忆）                                  */
+/* 偏好设置（持久化桌面灵动岛设置；旧版 islandVisible / lyricsVisible 自动迁移） */
 /* ------------------------------------------------------------------ */
 
 function getPrefsPath() {
@@ -840,9 +869,20 @@ function loadPrefs() {
   } catch (_err) {
     prefs = {};
   }
+  const rawIsland = prefs && typeof prefs.island === 'object' && !Array.isArray(prefs.island) ? prefs.island : null;
+  const legacyVisible = prefs && typeof prefs.islandVisible === 'boolean' ? prefs.islandVisible : undefined;
+  let initial = rawIsland;
+  if (!rawIsland && legacyVisible === false) initial = { enabled: false };
+  islandSettings = normalizeIslandSettings(initial);
+  if (prefs && ('islandVisible' in prefs || 'lyricsVisible' in prefs)) {
+    persistPrefs();
+  }
 }
 
-function savePrefs() {
+function persistPrefs() {
+  prefs = Object.assign({}, prefs && typeof prefs === 'object' ? prefs : {}, { island: islandSettings });
+  delete prefs.islandVisible;
+  delete prefs.lyricsVisible;
   try {
     const file = getPrefsPath();
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -853,111 +893,353 @@ function savePrefs() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 音乐灵动岛                                                           */
+/* 桌面灵动岛（Vex Island）                                              */
 /* ------------------------------------------------------------------ */
 
 function isIslandOpen() {
   return !!(islandWindow && !islandWindow.isDestroyed());
 }
 
-function clampIslandBase(base) {
-  const b = { x: Math.round(Number(base && base.x) || 0), y: Math.round(Number(base && base.y) || 0) };
-  const wa = screen.getDisplayMatching({
-    x: b.x, y: b.y, width: ISLAND_COLLAPSED.width, height: ISLAND_COLLAPSED.height
-  }).workArea;
-  const maxX = Math.max(wa.x, wa.x + wa.width - ISLAND_COLLAPSED.width);
-  const maxY = Math.max(wa.y, wa.y + wa.height - ISLAND_COLLAPSED.height);
+function computeCurrentIslandLayout() {
+  try {
+    return computeIslandLayout(screen.getAllDisplays(), screen.getPrimaryDisplay().id, islandSettings);
+  } catch (err) {
+    console.warn('[VexApp] 灵动岛屏幕定位异常，回退到主屏原点:', err && err.message);
+    return { x: 0, y: 0, width: ISLAND_WINDOW.width, height: ISLAND_WINDOW.height, displayId: '', fallback: true };
+  }
+}
+
+function applyIslandLayoutFallback(layout) {
+  if (!layout || !layout.fallback) return layout;
+  const displayId = String(layout.displayId || '');
+  islandSettings = mergeIslandSettings(islandSettings, {
+    screenId: displayId,
+    position: { displayId, offsetX: 0, offsetY: 0 }
+  });
+  persistPrefs();
+  return layout;
+}
+
+function getIslandTargetDisplay() {
+  try {
+    const displays = screen.getAllDisplays();
+    const wanted = String(islandSettings.screenId || '');
+    const found = wanted ? displays.find((d) => String(d.id) === wanted) : null;
+    return found || screen.getPrimaryDisplay();
+  } catch (_err) {
+    return null;
+  }
+}
+
+function getIslandSettingsSnapshot() {
+  let displays = [];
+  let primaryId = '';
+  try {
+    const primary = screen.getPrimaryDisplay();
+    primaryId = String(primary.id);
+    displays = screen.getAllDisplays().map((display, index) => ({
+      id: String(display.id),
+      label: display.label || ('显示器 ' + (index + 1)),
+      primary: String(display.id) === primaryId,
+      width: Math.round(display.workArea.width),
+      height: Math.round(display.workArea.height),
+      scaleFactor: Number(display.scaleFactor) || 1
+    }));
+  } catch (_err) {}
+  const target = getIslandTargetDisplay();
   return {
-    x: Math.min(Math.max(b.x, wa.x), maxX),
-    y: Math.min(Math.max(b.y, wa.y), maxY)
+    enabled: islandSettings.enabled,
+    autoCollapse: islandSettings.autoCollapse,
+    transientMs: islandSettings.transientMs,
+    theme: islandSettings.theme,
+    opacity: islandSettings.opacity,
+    screenId: islandSettings.screenId,
+    hideOnFullscreen: islandSettings.hideOnFullscreen,
+    position: { ...islandSettings.position },
+    resolvedTheme: resolveIslandTheme(islandSettings.theme, playbackState.appTheme),
+    displays,
+    targetDisplayId: target ? String(target.id) : primaryId,
+    open: isIslandOpen(),
+    ready: islandReady,
+    interactive: islandInteractive,
+    fullscreen: isMainContentFullscreen()
   };
 }
 
-function getIslandBounds(expanded, base) {
-  const b = clampIslandBase(base || islandBase || { x: 0, y: 0 });
-  const width = expanded ? ISLAND_EXPANDED.width : ISLAND_COLLAPSED.width;
-  const height = expanded ? ISLAND_EXPANDED.height : ISLAND_COLLAPSED.height;
-  const wa = screen.getDisplayMatching({
-    x: b.x, y: b.y, width: ISLAND_COLLAPSED.width, height: ISLAND_COLLAPSED.height
-  }).workArea;
-  const centerX = b.x + ISLAND_COLLAPSED.width / 2;
-  let x = Math.round(centerX - width / 2);
-  let y = b.y;
-  x = Math.min(Math.max(x, wa.x), Math.max(wa.x, wa.x + wa.width - width));
-  y = Math.min(Math.max(y, wa.y), Math.max(wa.y, wa.y + wa.height - height));
-  return { x, y, width, height };
+function getIslandSettingsForIsland() {
+  return {
+    enabled: islandSettings.enabled,
+    autoCollapse: islandSettings.autoCollapse,
+    transientMs: islandSettings.transientMs,
+    theme: islandSettings.theme,
+    opacity: islandSettings.opacity,
+    hideOnFullscreen: islandSettings.hideOnFullscreen,
+    resolvedTheme: resolveIslandTheme(islandSettings.theme, playbackState.appTheme)
+  };
 }
 
-function createIslandWindow() {
+function sendIslandSettings() {
+  if (!isIslandOpen() || !islandReady) return;
+  try {
+    islandWindow.webContents.send('island:settings', getIslandSettingsForIsland());
+  } catch (_err) {}
+}
+
+function broadcastIslandSettings() {
+  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return;
+  try {
+    mainWindow.webContents.send('desktop:island-settings-changed', getIslandSettingsSnapshot());
+  } catch (_err) {}
+}
+
+function sendIslandSettingsToMain() {
+  broadcastIslandSettings();
+}
+
+function sendIslandEnabledStateToMain() {
+  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return;
+  try {
+    mainWindow.webContents.send('desktop:island-state', !!islandSettings.enabled);
+  } catch (_err) {}
+}
+
+function isMainContentFullscreen() {
+  if (mainHtmlFullscreen) return true;
+  return !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen());
+}
+
+function handleMainFullscreenChange() {
+  if (!isIslandOpen()) return;
+  if (islandSettings.hideOnFullscreen && isMainContentFullscreen()) {
+    hideIslandWindow();
+  } else if (islandSettings.enabled || islandPreviewTimer) {
+    showIslandWindow();
+  }
+}
+
+function bindIslandDisplayListeners() {
+  if (islandDisplayListenersBound) return;
+  islandDisplayListenersBound = true;
+  const handleDisplayChange = () => {
+    try {
+      const layout = applyIslandLayoutFallback(computeCurrentIslandLayout());
+      if (isIslandOpen()) positionIslandWindow();
+      void layout;
+      sendIslandSettings();
+      broadcastIslandSettings();
+      refreshTrayMenu();
+    } catch (err) {
+      console.warn('[VexApp] 处理显示器变化失败:', err && err.message);
+    }
+  };
+  try {
+    screen.on('display-added', handleDisplayChange);
+    screen.on('display-removed', handleDisplayChange);
+    screen.on('display-metrics-changed', handleDisplayChange);
+  } catch (err) {
+    console.warn('[VexApp] 监听显示器变化失败:', err && err.message);
+  }
+}
+
+function positionIslandWindow() {
+  if (!isIslandOpen()) return null;
+  const layout = applyIslandLayoutFallback(computeCurrentIslandLayout());
+  try {
+    const current = islandWindow.getBounds();
+    const next = {
+      x: Math.round(layout.x),
+      y: Math.round(layout.y),
+      width: ISLAND_WINDOW.width,
+      height: ISLAND_WINDOW.height
+    };
+    if (current.x !== next.x || current.y !== next.y || current.width !== next.width || current.height !== next.height) {
+      islandWindow.setBounds(next, false);
+    }
+  } catch (err) {
+    console.warn('[VexApp] 灵动岛窗口定位失败:', err && err.message);
+  }
+  return layout;
+}
+
+function saveIslandPositionNow() {
+  if (islandPositionSaveTimer) {
+    clearTimeout(islandPositionSaveTimer);
+    islandPositionSaveTimer = null;
+  }
+  if (!isIslandOpen()) return;
+  try {
+    const bounds = islandWindow.getBounds();
+    const display = screen.getDisplayMatching(bounds);
+    const rel = relativeIslandPosition(bounds, display);
+    const displayId = String(display.id);
+    const old = islandSettings.position || {};
+    const screenChanged = String(islandSettings.screenId) !== displayId;
+    if (!screenChanged && old.displayId === rel.displayId && old.offsetX === rel.offsetX && old.offsetY === rel.offsetY) return;
+    islandSettings = mergeIslandSettings(islandSettings, { screenId: displayId, position: rel });
+    persistPrefs();
+    if (screenChanged) {
+      sendIslandSettings();
+      broadcastIslandSettings();
+      refreshTrayMenu(true);
+    }
+  } catch (err) {
+    console.warn('[VexApp] 保存灵动岛位置失败:', err && err.message);
+  }
+}
+
+function scheduleSaveIslandPosition() {
+  if (islandPositionSaveTimer) clearTimeout(islandPositionSaveTimer);
+  islandPositionSaveTimer = setTimeout(saveIslandPositionNow, 350);
+}
+
+function showIslandWindow(force) {
+  if (!isIslandOpen()) return;
+  if (!force && islandSettings.hideOnFullscreen && isMainContentFullscreen()) return;
+  try {
+    islandWindow.setAlwaysOnTop(true, 'screen-saver');
+    if (!islandWindow.isVisible()) {
+      islandWindow.showInactive();
+      islandInteractive = false;
+      try { islandWindow.setIgnoreMouseEvents(true, { forward: true }); } catch (_err) {}
+    }
+  } catch (err) {
+    console.warn('[VexApp] 显示灵动岛失败:', err && err.message);
+  }
+}
+
+function hideIslandWindow() {
+  if (!isIslandOpen()) return;
+  try {
+    islandWindow.hide();
+  } catch (err) {
+    console.warn('[VexApp] 隐藏灵动岛失败:', err && err.message);
+  }
+  islandInteractive = false;
+  if (islandReady) {
+    islandEventSeq += 1;
+    try {
+      islandWindow.webContents.send('island:event', { id: islandEventSeq, kind: 'collapse', text: '', duration: 0 });
+    } catch (_err) {}
+  }
+}
+
+function clearIslandPreviewTimer() {
+  if (islandPreviewTimer) {
+    clearTimeout(islandPreviewTimer);
+    islandPreviewTimer = null;
+  }
+  islandPreviewPending = null;
+}
+
+function createIslandWindow(options) {
+  const opts = options && typeof options === 'object' ? options : {};
   if (isIslandOpen()) {
-    islandWindow.showInactive();
+    showIslandWindow(true);
     return islandWindow;
   }
 
-  const opts = {
-    width: ISLAND_COLLAPSED.width,
-    height: ISLAND_COLLAPSED.height,
-    minWidth: ISLAND_COLLAPSED.width,
-    minHeight: ISLAND_COLLAPSED.height,
-    maxWidth: ISLAND_COLLAPSED.width,
-    maxHeight: ISLAND_COLLAPSED.height
-  };
-  const saved = stateStore.get('island', getWorkAreas(), opts);
-  const hasSaved = typeof stateStore.has === 'function' && stateStore.has('island');
-  const wa = screen.getPrimaryDisplay().workArea;
-  islandBase = clampIslandBase({
-    x: hasSaved ? saved.x : Math.round(wa.x + (wa.width - ISLAND_COLLAPSED.width) / 2),
-    y: hasSaved ? saved.y : wa.y + 10
-  });
-  islandExpanded = false;
+  let layout = applyIslandLayoutFallback(computeCurrentIslandLayout());
   islandReady = false;
+  islandInteractive = false;
 
-  islandWindow = new BrowserWindow({
-    x: islandBase.x,
-    y: islandBase.y,
-    width: ISLAND_COLLAPSED.width,
-    height: ISLAND_COLLAPSED.height,
-    frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
-    resizable: false,
-    maximizable: false,
-    minimizable: false,
-    fullscreenable: false,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    hasShadow: false,
-    show: false,
-    icon: ICON_PATH,
-    title: 'VexApp 音乐灵动岛',
-    webPreferences: createSecureWebPreferences(path.join(__dirname, 'island', 'preload.cjs'), {
-      devTools: !app.isPackaged,
-      backgroundThrottling: false
-    })
-  });
+  try {
+    islandWindow = new BrowserWindow({
+      x: Math.round(layout.x),
+      y: Math.round(layout.y),
+      width: ISLAND_WINDOW.width,
+      height: ISLAND_WINDOW.height,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      fullscreenable: false,
+      movable: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      focusable: false,
+      show: false,
+      icon: ICON_PATH,
+      title: 'VexApp 灵动岛 · Vex Island',
+      webPreferences: createSecureWebPreferences(path.join(__dirname, 'island', 'preload.cjs'), {
+        devTools: !app.isPackaged,
+        backgroundThrottling: false
+      })
+    });
+  } catch (err) {
+    console.warn('[VexApp] 创建灵动岛窗口失败:', (err && err.stack) || err);
+    islandWindow = null;
+    if (!opts.preview) {
+      islandSettings = mergeIslandSettings(islandSettings, { enabled: false });
+      persistPrefs();
+      broadcastIslandSettings();
+      sendIslandEnabledStateToMain();
+    }
+    refreshTrayMenu(true);
+    return null;
+  }
 
-  try { islandWindow.setAlwaysOnTop(true, 'floating'); } catch (_err) {}
+  try { islandWindow.setAlwaysOnTop(true, 'screen-saver'); } catch (_err) {}
+  try { islandWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_err) {}
+  try { islandWindow.setIgnoreMouseEvents(true, { forward: true }); } catch (err) {
+    console.warn('[VexApp] 初始化灵动岛鼠标穿透失败:', err && err.message);
+  }
 
   islandWindow.once('ready-to-show', () => {
-    if (!islandWindow || islandWindow.isDestroyed()) return;
-    islandWindow.showInactive();
+    if (!isIslandOpen()) return;
+    if (opts.preview || islandSettings.enabled) showIslandWindow(!!opts.preview);
   });
 
   islandWindow.webContents.on('did-finish-load', () => {
+    if (!isIslandOpen()) return;
     islandReady = true;
+    islandInteractive = false;
+    try { islandWindow.setIgnoreMouseEvents(true, { forward: true }); } catch (_err) {}
+    sendIslandSettings();
     sendStateToIsland();
+    sendIslandEnabledStateToMain();
+    if (islandPreviewPending) {
+      const pending = islandPreviewPending;
+      islandPreviewPending = null;
+      sendIslandEvent(pending.kind, pending.text, pending.duration);
+    }
+    refreshTrayMenu(true);
   });
 
-  islandWindow.on('move', scheduleSaveIslandState);
+  islandWindow.webContents.on('render-process-gone', (_event, details) => {
+    islandReady = false;
+    console.warn('[VexApp] 灵动岛页面进程退出:', details && details.reason);
+  });
+
+  islandWindow.on('move', scheduleSaveIslandPosition);
+  islandWindow.on('unresponsive', () => {
+    console.warn('[VexApp] 灵动岛窗口无响应');
+  });
   islandWindow.on('closed', () => {
     islandReady = false;
-    islandExpanded = false;
+    islandInteractive = false;
     islandWindow = null;
+    if (islandPositionSaveTimer) {
+      clearTimeout(islandPositionSaveTimer);
+      islandPositionSaveTimer = null;
+    }
+    sendIslandEnabledStateToMain();
     refreshTrayMenu(true);
   });
 
   islandWindow.loadFile(path.join(__dirname, 'island', 'index.html')).catch((err) => {
-    console.warn('[VexApp] 音乐灵动岛加载失败:', err && err.message);
+    console.warn('[VexApp] 灵动岛页面加载失败:', err && err.message);
+    if (!opts.preview) {
+      islandSettings = mergeIslandSettings(islandSettings, { enabled: false });
+      persistPrefs();
+      broadcastIslandSettings();
+      sendIslandEnabledStateToMain();
+    }
+    if (islandWindow && !islandWindow.isDestroyed()) {
+      try { islandWindow.close(); } catch (_err) {}
+    }
   });
 
   refreshTrayMenu(true);
@@ -966,101 +1248,146 @@ function createIslandWindow() {
 
 function closeIslandWindow() {
   if (!isIslandOpen()) return;
-  if (islandAnimTimer) {
-    clearInterval(islandAnimTimer);
-    islandAnimTimer = null;
+  saveIslandPositionNow();
+  try {
+    islandWindow.close();
+  } catch (err) {
+    console.warn('[VexApp] 关闭灵动岛失败:', err && err.message);
   }
-  saveIslandStateNow();
-  if (!isQuitting) {
-    prefs.islandVisible = false;
-    savePrefs();
+}
+
+function setIslandEnabled(enabled) {
+  const next = !!enabled;
+  const changed = next !== islandSettings.enabled;
+  if (changed) {
+    islandSettings = mergeIslandSettings(islandSettings, { enabled: next });
+    persistPrefs();
   }
-  try { islandWindow.close(); } catch (_err) {}
+  if (next) {
+    clearIslandPreviewTimer();
+    if (!isIslandOpen()) createIslandWindow();
+    else showIslandWindow();
+  } else {
+    clearIslandPreviewTimer();
+    closeIslandWindow();
+  }
+  sendIslandSettings();
+  broadcastIslandSettings();
+  sendIslandEnabledStateToMain();
   refreshTrayMenu(true);
 }
 
 function toggleIslandWindow() {
-  if (isIslandOpen()) {
-    closeIslandWindow();
+  setIslandEnabled(!islandSettings.enabled);
+}
+
+function previewIsland() {
+  clearIslandPreviewTimer();
+  if (!isIslandOpen()) {
+    const win = createIslandWindow({ preview: !islandSettings.enabled });
+    if (!win) return false;
   } else {
-    prefs.islandVisible = true;
-    savePrefs();
+    showIslandWindow(true);
+  }
+  const event = { kind: 'preview', text: 'Vex Island 预览', duration: 2400 };
+  if (islandReady) sendIslandEvent(event.kind, event.text, event.duration);
+  else islandPreviewPending = event;
+  if (!islandSettings.enabled) {
+    islandPreviewTimer = setTimeout(() => {
+      islandPreviewTimer = null;
+      if (!islandSettings.enabled) closeIslandWindow();
+    }, 3100);
+  }
+  return true;
+}
+
+function sanitizeIslandUiPatch(patch) {
+  const clean = {};
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return clean;
+  if (typeof patch.enabled === 'boolean') clean.enabled = patch.enabled;
+  if (typeof patch.autoCollapse === 'boolean') clean.autoCollapse = patch.autoCollapse;
+  if (patch.transientMs !== undefined) clean.transientMs = Number(patch.transientMs);
+  if (patch.theme !== undefined) clean.theme = typeof patch.theme === 'string' ? patch.theme : '';
+  if (patch.opacity !== undefined) clean.opacity = Number(patch.opacity);
+  if (typeof patch.screenId === 'string') clean.screenId = patch.screenId.slice(0, 64);
+  if (typeof patch.hideOnFullscreen === 'boolean') clean.hideOnFullscreen = patch.hideOnFullscreen;
+  return clean;
+}
+
+function updateIslandSettingsFromUi(patch) {
+  const clean = sanitizeIslandUiPatch(patch);
+  const prev = islandSettings;
+  const next = mergeIslandSettings(prev, clean);
+  const enabledChanged = next.enabled !== prev.enabled;
+  const screenChanged = next.screenId !== prev.screenId;
+  if (!next.enabled) clearIslandPreviewTimer();
+  islandSettings = next;
+  persistPrefs();
+
+  if (enabledChanged) {
+    if (islandSettings.enabled) {
+      clearIslandPreviewTimer();
+      if (!isIslandOpen()) createIslandWindow();
+      else showIslandWindow();
+    } else {
+      clearIslandPreviewTimer();
+      closeIslandWindow();
+    }
+  } else if (islandSettings.enabled && !isIslandOpen()) {
     createIslandWindow();
   }
+  if (screenChanged) positionIslandWindow();
+  if (isIslandOpen()) {
+    if (islandSettings.hideOnFullscreen && isMainContentFullscreen() && !islandPreviewTimer) hideIslandWindow();
+    else showIslandWindow();
+  }
+  sendIslandSettings();
+  broadcastIslandSettings();
+  sendIslandEnabledStateToMain();
   refreshTrayMenu(true);
+  return getIslandSettingsSnapshot();
 }
 
-function setIslandExpanded(expanded) {
-  const next = !!expanded;
-  islandExpanded = next;
-  if (!isIslandOpen()) return;
-  const from = islandWindow.getBounds();
-  const to = getIslandBounds(next);
-  if (islandAnimTimer) {
-    clearInterval(islandAnimTimer);
-    islandAnimTimer = null;
-  }
-  if (from.x === to.x && from.y === to.y && from.width === to.width && from.height === to.height) return;
-
-  const started = Date.now();
-  const duration = 160;
-  islandAnimTimer = setInterval(() => {
-    if (!isIslandOpen()) {
-      clearInterval(islandAnimTimer);
-      islandAnimTimer = null;
-      return;
-    }
-    const p = Math.min(1, (Date.now() - started) / duration);
-    const e = 1 - Math.pow(1 - p, 3);
-    try {
-      islandWindow.setBounds({
-        x: Math.round(from.x + (to.x - from.x) * e),
-        y: Math.round(from.y + (to.y - from.y) * e),
-        width: Math.round(from.width + (to.width - from.width) * e),
-        height: Math.round(from.height + (to.height - from.height) * e)
-      });
-    } catch (_err) {}
-    if (p >= 1) {
-      clearInterval(islandAnimTimer);
-      islandAnimTimer = null;
-    }
-  }, 16);
-}
-
-function saveIslandStateNow() {
-  if (islandBoundsSaveTimer) {
-    clearTimeout(islandBoundsSaveTimer);
-    islandBoundsSaveTimer = null;
-  }
-  if (!isIslandOpen() || !stateStore) return;
-  const b = islandWindow.getBounds();
-  const base = clampIslandBase({
-    x: b.x + b.width / 2 - ISLAND_COLLAPSED.width / 2,
-    y: b.y
+function resetIslandPosition() {
+  const layout = computeCurrentIslandLayout();
+  const displayId = layout.displayId || (getIslandTargetDisplay() ? String(getIslandTargetDisplay().id) : '');
+  islandSettings = mergeIslandSettings(islandSettings, {
+    screenId: displayId,
+    position: { displayId, offsetX: 0, offsetY: 0 }
   });
-  islandBase = base;
-  stateStore.set('island', {
-    x: base.x,
-    y: base.y,
-    width: ISLAND_COLLAPSED.width,
-    height: ISLAND_COLLAPSED.height,
-    maximized: false
-  });
-}
-
-function scheduleSaveIslandState() {
-  if (islandAnimTimer) return;
-  if (islandBoundsSaveTimer) clearTimeout(islandBoundsSaveTimer);
-  islandBoundsSaveTimer = setTimeout(saveIslandStateNow, 300);
+  persistPrefs();
+  positionIslandWindow();
+  sendIslandSettings();
+  broadcastIslandSettings();
+  refreshTrayMenu(true);
+  return getIslandSettingsSnapshot();
 }
 
 function sendStateToIsland(stateOverride) {
   if (!isIslandOpen() || !islandReady) return;
+  const source = stateOverride || playbackState;
   try {
-    islandWindow.webContents.send('island:state', Object.assign({}, stateOverride || playbackState, {
-      lyricsOpen: isLyricsOpen()
+    islandWindow.webContents.send('island:state', Object.assign({}, source, {
+      resolvedTheme: resolveIslandTheme(islandSettings.theme, source && source.appTheme)
     }));
   } catch (_err) {}
+}
+
+function sendIslandEvent(kind, text, duration) {
+  if (!isIslandOpen() || !islandReady) return false;
+  islandEventSeq += 1;
+  const ms = Math.min(2500, Math.max(1500, Number(duration) || islandSettings.transientMs || 2000));
+  try {
+    islandWindow.webContents.send('island:event', {
+      id: islandEventSeq,
+      kind: String(kind || 'info').slice(0, 24),
+      text: String(text || '').slice(0, 120),
+      duration: ms
+    });
+    return true;
+  } catch (_err) {
+    return false;
+  }
 }
 
 function registerIslandIpc() {
@@ -1072,218 +1399,64 @@ function registerIslandIpc() {
       case 'requestState':
         sendStateToIsland();
         break;
-      case 'setExpanded':
-        setIslandExpanded(!!message.expanded);
+      case 'requestSettings':
+        sendIslandSettings();
         break;
       case 'showMain':
         showMainWindow();
         break;
-      case 'toggleLyrics':
-        toggleLyricsWindow();
-        break;
       default:
         if (isAllowedCommand(message.name)) {
           dispatchMediaCommand(message.name, message.payload);
         }
     }
   });
-}
 
-/* ------------------------------------------------------------------ */
-/* 桌面歌词（原生悬浮窗）                                                */
-/* ------------------------------------------------------------------ */
-
-function isLyricsOpen() {
-  return !!(lyricsWindow && !lyricsWindow.isDestroyed());
-}
-
-function createLyricsWindow() {
-  if (isLyricsOpen()) {
-    lyricsWindow.showInactive();
-    return lyricsWindow;
-  }
-
-  const opts = {
-    width: LYRICS_SIZE.width,
-    height: LYRICS_SIZE.height,
-    minWidth: LYRICS_SIZE.width,
-    minHeight: LYRICS_SIZE.height,
-    maxWidth: LYRICS_SIZE.width,
-    maxHeight: LYRICS_SIZE.height
-  };
-  const saved = stateStore.get('lyrics', getWorkAreas(), opts);
-  const hasSaved = typeof stateStore.has === 'function' && stateStore.has('lyrics');
-  const wa = screen.getPrimaryDisplay().workArea;
-  const x = hasSaved ? saved.x : Math.round(wa.x + Math.max(0, wa.width - LYRICS_SIZE.width) / 2);
-  const y = hasSaved ? saved.y : Math.max(wa.y, wa.y + wa.height - LYRICS_SIZE.height - 56);
-
-  lyricsReady = false;
-  lyricsLocked = false;
-
-  lyricsWindow = new BrowserWindow({
-    x,
-    y,
-    width: LYRICS_SIZE.width,
-    height: LYRICS_SIZE.height,
-    frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
-    resizable: false,
-    maximizable: false,
-    minimizable: false,
-    fullscreenable: false,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    hasShadow: false,
-    show: false,
-    icon: ICON_PATH,
-    title: 'VexApp 桌面歌词',
-    webPreferences: createSecureWebPreferences(path.join(__dirname, 'lyrics', 'preload.cjs'), {
-      devTools: !app.isPackaged,
-      backgroundThrottling: false
-    })
-  });
-
-  try { lyricsWindow.setAlwaysOnTop(true, 'screen-saver'); } catch (_err) {}
-  try { lyricsWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_err) {}
-  try { lyricsWindow.setIgnoreMouseEvents(false); } catch (_err) {}
-
-  lyricsWindow.once('ready-to-show', () => {
-    if (!isLyricsOpen()) return;
-    lyricsWindow.showInactive();
-  });
-
-  lyricsWindow.webContents.on('did-finish-load', () => {
-    lyricsReady = true;
-    sendStateToLyrics();
-    sendLyricsOpenStateToMain();
-  });
-
-  lyricsWindow.on('move', scheduleSaveLyricsState);
-  lyricsWindow.on('closed', () => {
-    lyricsReady = false;
-    lyricsLocked = false;
-    lyricsWindow = null;
-    if (!isQuitting) {
-      prefs.lyricsVisible = false;
-      savePrefs();
-    }
-    sendLyricsOpenStateToMain();
-    refreshTrayMenu(true);
-  });
-
-  lyricsWindow.loadFile(path.join(__dirname, 'lyrics', 'index.html')).catch((err) => {
-    console.warn('[VexApp] 桌面歌词加载失败:', err && err.message);
-  });
-
-  sendLyricsOpenStateToMain();
-  refreshTrayMenu(true);
-  return lyricsWindow;
-}
-
-function closeLyricsWindow() {
-  if (!isLyricsOpen()) return;
-  saveLyricsStateNow();
-  if (!isQuitting) {
-    prefs.lyricsVisible = false;
-    savePrefs();
-  }
-  const win = lyricsWindow;
-  try { win.close(); } catch (_err) {}
-  refreshTrayMenu(true);
-}
-
-function toggleLyricsWindow() {
-  if (isLyricsOpen()) {
-    closeLyricsWindow();
-  } else {
-    prefs.lyricsVisible = true;
-    savePrefs();
-    createLyricsWindow();
-  }
-  refreshTrayMenu(true);
-}
-
-function setLyricsLocked(locked) {
-  lyricsLocked = !!locked;
-  if (isLyricsOpen()) {
+  ipcMain.on('island:set-interactive', (event, interactive) => {
+    if (!isIslandOpen() || event.sender !== islandWindow.webContents) return;
+    const next = !!interactive;
+    if (next === islandInteractive) return;
+    islandInteractive = next;
     try {
-      if (lyricsLocked) lyricsWindow.setIgnoreMouseEvents(true, { forward: true });
-      else lyricsWindow.setIgnoreMouseEvents(false);
-    } catch (_err) {}
-    sendStateToLyrics();
-  }
-  refreshTrayMenu(true);
-}
-
-function saveLyricsStateNow() {
-  if (lyricsBoundsSaveTimer) {
-    clearTimeout(lyricsBoundsSaveTimer);
-    lyricsBoundsSaveTimer = null;
-  }
-  if (!isLyricsOpen() || !stateStore) return;
-  const b = lyricsWindow.getBounds();
-  stateStore.set('lyrics', {
-    x: b.x,
-    y: b.y,
-    width: LYRICS_SIZE.width,
-    height: LYRICS_SIZE.height,
-    maximized: false
-  });
-}
-
-function scheduleSaveLyricsState() {
-  if (lyricsBoundsSaveTimer) clearTimeout(lyricsBoundsSaveTimer);
-  lyricsBoundsSaveTimer = setTimeout(saveLyricsStateNow, 300);
-}
-
-function sendStateToLyrics(stateOverride, lockedOverride) {
-  if (!isLyricsOpen() || !lyricsReady) return;
-  const locked = lockedOverride === undefined ? lyricsLocked : !!lockedOverride;
-  try {
-    lyricsWindow.webContents.send('lyrics:state', Object.assign({}, stateOverride || playbackState, { locked }));
-  } catch (_err) {}
-}
-
-function sendLyricsOpenStateToMain() {
-  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return;
-  try {
-    mainWindow.webContents.send('desktop:lyrics-state', isLyricsOpen());
-  } catch (_err) {}
-}
-
-function registerLyricsIpc() {
-  ipcMain.on('lyrics:command', (event, message) => {
-    if (!isLyricsOpen() || event.sender !== lyricsWindow.webContents) return;
-    if (!message || typeof message !== 'object' || typeof message.name !== 'string') return;
-
-    switch (message.name) {
-      case 'requestState':
-        sendStateToLyrics();
-        break;
-      case 'closeLyrics':
-        closeLyricsWindow();
-        break;
-      case 'setLocked':
-        setLyricsLocked(!!message.locked);
-        break;
-      default:
-        if (isAllowedCommand(message.name)) {
-          dispatchMediaCommand(message.name, message.payload);
-        }
+      if (next) islandWindow.setIgnoreMouseEvents(false);
+      else islandWindow.setIgnoreMouseEvents(true, { forward: true });
+    } catch (err) {
+      console.warn('[VexApp] 切换灵动岛鼠标穿透失败:', err && err.message);
     }
   });
 }
 
 function registerDesktopBridgeIpc() {
-  ipcMain.on('desktop:toggle-lyrics', (event) => {
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
-    toggleLyricsWindow();
+  const isMainSender = (event) => !!(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+
+  ipcMain.on('desktop:toggle-island', (event) => {
+    if (!isMainSender(event)) return;
+    toggleIslandWindow();
+  });
+
+  ipcMain.handle('desktop:get-island-settings', (event) => {
+    if (!isMainSender(event)) return null;
+    return getIslandSettingsSnapshot();
+  });
+
+  ipcMain.handle('desktop:update-island-settings', (event, patch) => {
+    if (!isMainSender(event)) return null;
+    return updateIslandSettingsFromUi(patch);
+  });
+
+  ipcMain.handle('desktop:preview-island', (event) => {
+    if (!isMainSender(event)) return false;
+    return previewIsland();
+  });
+
+  ipcMain.handle('desktop:reset-island-position', (event) => {
+    if (!isMainSender(event)) return null;
+    return resetIslandPosition();
   });
 
   // 渲染层只读更新状态；检查、重启安装、手动下载都只在主进程托盘里触发
   ipcMain.handle('desktop:get-update-status', (event) => {
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return null;
+    if (!isMainSender(event)) return null;
     return getUpdateSnapshot();
   });
 }
@@ -1362,22 +1535,17 @@ function cleanupBeforeQuit() {
     clearTimeout(miniBoundsSaveTimer);
     miniBoundsSaveTimer = null;
   }
-  if (islandAnimTimer) {
-    clearInterval(islandAnimTimer);
-    islandAnimTimer = null;
+  if (islandPositionSaveTimer) {
+    clearTimeout(islandPositionSaveTimer);
+    islandPositionSaveTimer = null;
   }
-  if (islandBoundsSaveTimer) {
-    clearTimeout(islandBoundsSaveTimer);
-    islandBoundsSaveTimer = null;
-  }
-  if (lyricsBoundsSaveTimer) {
-    clearTimeout(lyricsBoundsSaveTimer);
-    lyricsBoundsSaveTimer = null;
+  if (islandPreviewTimer) {
+    clearTimeout(islandPreviewTimer);
+    islandPreviewTimer = null;
   }
   try { saveMainStateNow(); } catch (_err) {}
   try { saveMiniStateNow(); } catch (_err) {}
-  try { saveIslandStateNow(); } catch (_err) {}
-  try { saveLyricsStateNow(); } catch (_err) {}
+  try { saveIslandPositionNow(); } catch (_err) {}
   if (updater) {
     try { updater.dispose(); } catch (_err) {}
     updater = null;
@@ -1396,8 +1564,22 @@ function sleep(ms) {
 async function runSmokeTest() {
   try {
     await sleep(1800);
+    // 跳过开场玻璃动画，直接进入主界面，避免无头环境 WebGL 兜底遮罩出现在截图里
+    for (let i = 0; i < 8; i += 1) {
+      const skipped = await mainWindow.webContents.executeJavaScript(
+        '(function () { var b = document.getElementById("vxkiErrSkip") || document.getElementById("vxkiSkip"); if (b && b.offsetParent !== null) { b.click(); return true; } return false; })()',
+        false
+      ).catch(() => false);
+      if (skipped) break;
+      await sleep(250);
+    }
+    await sleep(1400);
     const desktop = await mainWindow.webContents.executeJavaScript(
-      '!!(window.vexDesktop && window.vexDesktop.isDesktop && window.vexDesktop.app === "VexApp" && typeof window.vexDesktop.toggleLyrics === "function" && typeof window.vexDesktop.onLyricsState === "function" && typeof window.vexDesktop.getUpdateStatus === "function" && typeof window.vexDesktop.onUpdateStatus === "function")',
+      '!!(window.vexDesktop && window.vexDesktop.isDesktop && window.vexDesktop.app === "VexApp" && typeof window.vexDesktop.toggleIsland === "function" && typeof window.vexDesktop.onIslandState === "function" && typeof window.vexDesktop.getIslandSettings === "function" && typeof window.vexDesktop.updateIslandSettings === "function" && typeof window.vexDesktop.previewIsland === "function" && typeof window.vexDesktop.resetIslandPosition === "function" && typeof window.vexDesktop.onIslandSettingsChanged === "function" && typeof window.vexDesktop.getUpdateStatus === "function" && typeof window.vexDesktop.onUpdateStatus === "function" && typeof window.vexDesktop.toggleLyrics === "undefined" && typeof window.require === "undefined")',
+      false
+    ).catch(() => false);
+    const settingsUiOk = await mainWindow.webContents.executeJavaScript(
+      '!!(document.getElementById("vex-island-settings-btn") && document.getElementById("vex-desktop-settings"))',
       false
     ).catch(() => false);
     const probe = normalizeState(await withTimeout(
@@ -1414,27 +1596,68 @@ async function runSmokeTest() {
       false
     ).catch(() => false);
     const updateOk = !!(updateSnapshot && updateSnapshot.runtime && updateSnapshot.runtime.mode === 'dev' && updateSnapshot.update && updateSnapshot.update.state === 'idle' && updateSnapshot.update.supported === false);
+
     toggleMiniWindow();
     if (!isIslandOpen()) createIslandWindow();
-    if (!isLyricsOpen()) createLyricsWindow();
-    await sleep(1000);
-    for (let i = 0; i < 30 && !(islandReady && lyricsReady); i++) await sleep(100);
+    else showIslandWindow();
+    await sleep(700);
+    for (let i = 0; i < 40 && !(islandReady && miniWindow && miniWindow.webContents); i += 1) await sleep(100);
+
     const miniAlive = !!(miniWindow && !miniWindow.isDestroyed());
     const islandAlive = isIslandOpen();
-    const lyricsAlive = isLyricsOpen();
+    const islandApiOk = islandAlive && islandReady ? await islandWindow.webContents.executeJavaScript(
+      '!!(window.vexIsland && typeof window.vexIsland.onState === "function" && typeof window.vexIsland.onSettings === "function" && typeof window.vexIsland.onEvent === "function" && typeof window.vexIsland.setInteractive === "function" && typeof window.vexIsland.showMain === "function" && typeof window.require === "undefined")',
+      false
+    ).catch(() => false) : false;
+    const islandSettingsOk = await mainWindow.webContents.executeJavaScript(
+      'Promise.resolve(window.vexDesktop.getIslandSettings()).then(function (s) { return !!(s && Array.isArray(s.displays) && typeof s.enabled === "boolean" && typeof s.opacity === "number" && typeof s.autoCollapse === "boolean"); })',
+      false
+    ).catch(() => false);
+
+    // 鼠标穿透/悬停展开验证：用合成 mousemove 走真实渲染层命中逻辑与 preload IPC。
+    let hoverMode = '';
+    let hoverInteractive = false;
+    let leaveMode = '';
+    let leaveInteractive = true;
+    if (islandAlive && islandReady) {
+      await islandWindow.webContents.executeJavaScript(
+        'window.dispatchEvent(new MouseEvent("mousemove", { clientX: 280, clientY: 30, bubbles: true })); true;',
+        false
+      ).catch(() => false);
+      await sleep(320);
+      hoverMode = await islandWindow.webContents.executeJavaScript('document.getElementById("stage").dataset.mode', false).catch(() => '');
+      hoverInteractive = !!islandInteractive;
+      await islandWindow.webContents.executeJavaScript(
+        'window.dispatchEvent(new MouseEvent("mousemove", { clientX: 4, clientY: 184, bubbles: true })); true;',
+        false
+      ).catch(() => false);
+      await sleep(650);
+      leaveMode = await islandWindow.webContents.executeJavaScript('document.getElementById("stage").dataset.mode', false).catch(() => '');
+      leaveInteractive = !!islandInteractive;
+    }
+    const interactionOk = !!(hoverMode === 'expanded' && hoverInteractive && leaveMode === 'collapsed' && !leaveInteractive);
 
     const shotDir = process.env.VEXAPP_SMOKE_SHOT_DIR;
-    if (shotDir && miniAlive && islandAlive && lyricsAlive) {
+    const shotModes = {};
+    if (shotDir && miniAlive && islandAlive && islandReady) {
       try {
+        const demoCover = await mainWindow.webContents.executeJavaScript(
+          '(function () { var im = document.querySelector(".slot .cover img"); return im ? (im.getAttribute("src") || im.src || "") : ""; })()',
+          false
+        ).catch(() => '');
         const demoState = normalizeState({
           ready: true,
           hasTrack: true,
+          trackId: 'smoke-demo-qingtian',
           title: '晴天',
           artist: '周杰伦',
-          cover: '',
+          cover: demoCover || '',
           playing: true,
           currentTime: 154,
           duration: 269,
+          volume: 68,
+          favorite: true,
+          appTheme: 'paper',
           lyric: {
             has: true,
             prev: '故事的小黄花 从出生那年就飘着',
@@ -1449,37 +1672,102 @@ async function runSmokeTest() {
         fs.mkdirSync(shotDir, { recursive: true });
         smokeStateFrozen = true;
         stopStatePolling();
+        playbackState = demoState;
+
+        const settleIsland = async () => {
+          try { islandWindow.webContents.invalidate(); } catch (_err) {}
+          await islandWindow.webContents.executeJavaScript(
+            'new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(function () { resolve(true); }); }); })',
+            false
+          ).catch(() => false);
+          await sleep(160);
+        };
+        const islandMode = () => islandWindow.webContents.executeJavaScript(
+          'document.getElementById("stage").dataset.mode',
+          false
+        ).catch(() => '');
+
+        // 无头 Xvfb 下 CSS 过渡帧不稳定，截图时临时关闭过渡，保证捕获最终布局；不影响真实运行。
+        await islandWindow.webContents.executeJavaScript(
+          '(function () { if (document.getElementById("__smoke_no_anim")) return true; var st = document.createElement("style"); st.id = "__smoke_no_anim"; st.textContent = "*,*::before,*::after{transition:none!important;animation-duration:0s!important;animation-delay:0s!important;}"; document.head.appendChild(st); return true; })()',
+          false
+        ).catch(() => false);
+        await settleIsland();
+
         await sleep(200);
         sendStateToMini(demoState);
         sendStateToIsland(demoState);
-        sendStateToLyrics(demoState, false);
-        await sleep(600);
+        await sleep(500);
+        await settleIsland();
         fs.writeFileSync(path.join(shotDir, 'mini-player.png'), (await miniWindow.webContents.capturePage()).toPNG());
         fs.writeFileSync(path.join(shotDir, 'island.png'), (await islandWindow.webContents.capturePage()).toPNG());
-        fs.writeFileSync(path.join(shotDir, 'lyrics.png'), (await lyricsWindow.webContents.capturePage()).toPNG());
         fs.writeFileSync(path.join(shotDir, 'main.png'), (await mainWindow.webContents.capturePage()).toPNG());
 
-        islandWindow.webContents.sendInputEvent({ type: 'mouseMove', x: 120, y: 28 });
-        await sleep(700);
-        fs.writeFileSync(path.join(shotDir, 'island-expanded.png'), (await islandWindow.webContents.capturePage()).toPNG());
         await islandWindow.webContents.executeJavaScript(
-          'document.getElementById("shell").dispatchEvent(new MouseEvent("mouseleave")); true;',
+          'window.dispatchEvent(new MouseEvent("mousemove", { clientX: 280, clientY: 30, bubbles: true })); true;',
           false
         ).catch(() => false);
-        await sleep(600);
+        await sleep(260);
+        await settleIsland();
+        shotModes.expanded = await islandMode();
+        fs.writeFileSync(path.join(shotDir, 'island-expanded.png'), (await islandWindow.webContents.capturePage()).toPNG());
+
+        sendIslandEvent('favorite', '已收藏 · 晴天', 2200);
+        await sleep(260);
+        await settleIsland();
+        shotModes.notice = await islandMode();
+        fs.writeFileSync(path.join(shotDir, 'island-notice.png'), (await islandWindow.webContents.capturePage()).toPNG());
+
+        sendIslandEvent('collapse', '', 0);
+        await sleep(220);
+        updateIslandSettingsFromUi({ theme: 'paper' });
+        await sleep(260);
+        sendStateToIsland(demoState);
+        await islandWindow.webContents.executeJavaScript(
+          'window.dispatchEvent(new MouseEvent("mousemove", { clientX: 280, clientY: 30, bubbles: true })); true;',
+          false
+        ).catch(() => false);
+        await sleep(260);
+        await settleIsland();
+        shotModes.paper = await islandMode();
+        fs.writeFileSync(path.join(shotDir, 'island-paper.png'), (await islandWindow.webContents.capturePage()).toPNG());
+
+        updateIslandSettingsFromUi({ theme: 'glass' });
+        sendIslandEvent('collapse', '', 0);
+        await sleep(220);
+        await islandWindow.webContents.executeJavaScript(
+          'window.dispatchEvent(new MouseEvent("mousemove", { clientX: 4, clientY: 184, bubbles: true })); true;',
+          false
+        ).catch(() => false);
+        await sleep(300);
+
+        await mainWindow.webContents.executeJavaScript(
+          'var b = document.getElementById("vex-island-settings-btn"); if (b) b.click(); true;',
+          false
+        ).catch(() => false);
+        await sleep(520);
+        fs.writeFileSync(path.join(shotDir, 'desktop-settings.png'), (await mainWindow.webContents.capturePage()).toPNG());
+        await mainWindow.webContents.executeJavaScript(
+          'var m = document.getElementById("vex-desktop-settings"); if (m) m.hidden = true; var b = document.getElementById("vex-island-settings-btn"); if (b) b.classList.remove("on"); true;',
+          false
+        ).catch(() => false);
       } catch (err) {
         console.warn('[VexApp] 截图失败:', err && err.message);
       }
     }
 
-    const ok = !!(desktop && probe.ready && miniAlive && islandAlive && lyricsAlive && updateOk && noticeOk && mainWindow && !mainWindow.isDestroyed());
+    const ok = !!(desktop && settingsUiOk && probe.ready && miniAlive && islandAlive && islandApiOk && islandSettingsOk && interactionOk && updateOk && noticeOk && mainWindow && !mainWindow.isDestroyed());
     console.log('VEXAPP_SMOKE ' + JSON.stringify({
       ok,
       desktop,
+      settingsUi: settingsUiOk,
       probe,
       mini: miniAlive,
       island: islandAlive,
-      lyrics: lyricsAlive,
+      islandApi: islandApiOk,
+      islandSettings: islandSettingsOk,
+      interaction: { ok: interactionOk, hoverMode, hoverInteractive, leaveMode, leaveInteractive },
+      shotModes,
       update: updateSnapshot,
       updateOk,
       notice: noticeOk,

@@ -10793,7 +10793,7 @@ window.addEventListener('pagehide', function(){
     tick(true);
   }
   function open(){
-    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.toggleLyrics === 'function'){ window.vexDesktop.toggleLyrics(); return; }
+    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.toggleIsland === 'function'){ window.vexDesktop.toggleIsland(); return; }
     if (pipWin){ try { pipWin.focus(); } catch(e){} return; }
     if (opening) return;
     if (!('documentPictureInPicture' in window) || !window.documentPictureInPicture || !window.documentPictureInPicture.requestWindow){
@@ -10819,14 +10819,14 @@ window.addEventListener('pagehide', function(){
   if (fctl){
     btn = document.createElement('button');
     btn.type = 'button'; btn.id = 'dlyricbtn'; btn.className = 'mode';
-    btn.title = '桌面歌词（浮在其它窗口上层）';
-    btn.setAttribute('aria-label', '桌面歌词'); btn.setAttribute('aria-pressed', 'false');
+    btn.title = 'Vex 灵动岛（顶部悬浮胶囊）';
+    btn.setAttribute('aria-label', 'Vex 灵动岛'); btn.setAttribute('aria-pressed', 'false');
     btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.6" y="2.4" width="12.8" height="9" rx="1.6"/><path d="M5.4 14h5.2"/><path d="M8 11.4V14"/><path d="M4.4 5.4h7.2M4.4 8.2h4.4"/></svg>';
     var anchor = $('tlbtn');
     if (anchor && anchor.parentNode){ anchor.parentNode.insertBefore(btn, anchor.nextSibling); }
     else fctl.appendChild(btn);
     btn.addEventListener('click', function(e){ e.stopPropagation(); if (pipWin) close(); else open(); });
-    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.onLyricsState === 'function'){ window.vexDesktop.onLyricsState(function(on){ btn.classList.toggle('on', !!on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
+    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.onIslandState === 'function'){ window.vexDesktop.onIslandState(function(on){ btn.classList.toggle('on', !!on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
   }
 
   document.addEventListener('keydown', function(e){

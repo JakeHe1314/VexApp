@@ -2,12 +2,15 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 const require = createRequire(import.meta.url);
 const electronPath = require('electron');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const userDataDir = mkdtempSync(join(tmpdir(), 'vexapp-smoke-'));
 
-const electronArgs = ['.', '--smoke-test', '--no-sandbox'];
+const electronArgs = ['.', '--smoke-test', '--no-sandbox', `--user-data-dir=${userDataDir}`];
 const useXvfb = process.platform === 'linux' && !process.env.DISPLAY;
 const command = useXvfb ? 'xvfb-run' : electronPath;
 const args = useXvfb
@@ -17,9 +20,11 @@ const args = useXvfb
 const result = spawnSync(command, args, {
   cwd: root,
   encoding: 'utf8',
-  timeout: 45000,
+  timeout: 60000,
   env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: 'true' }
 });
+
+rmSync(userDataDir, { recursive: true, force: true });
 
 if (result.stdout) process.stdout.write(result.stdout);
 if (result.stderr) process.stderr.write(result.stderr);
@@ -41,7 +46,7 @@ if (!payload || result.status !== 0) {
   process.exit(1);
 }
 if (!payload.ok) {
-  console.error('[smoke] 页面或迷你播放器未通过自检:', payload);
+  console.error('[smoke] 页面或桌面窗口未通过自检:', payload);
   process.exit(1);
 }
 console.log('[smoke] PASS', JSON.stringify(payload));
