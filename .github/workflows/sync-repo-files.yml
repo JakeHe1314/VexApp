@@ -1,6 +1,8 @@
 name: Sync initial VexApp files
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
