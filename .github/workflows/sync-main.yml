@@ -1,0 +1,45 @@
+name: Sync main from archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-main.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download and extract archive
+        run: |
+          curl -L --fail --retry 4 --retry-delay 5 -o /tmp/vex.zip "https://aka.doubaocdn.com/s/Hi9WVHttnV"
+          mkdir -p /tmp/vex
+          unzip -q /tmp/vex.zip -d /tmp/vex
+          test -f /tmp/vex/web/index.html
+          test -f /tmp/vex/docs/release-notes/v0.1.2.md
+
+      - name: Apply files to working tree
+        run: |
+          rsync -a --delete --exclude='.git' --exclude='.github' /tmp/vex/ ./
+          git status --short | head -60
+
+      - name: Commit and push to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no changes to sync"
+          else
+            git commit -m "feat: v0.1.2 Vex Island 灵动岛替换旧灵动岛与桌面歌词"
+            git push origin HEAD:main
+          fi
