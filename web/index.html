@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; connect-src 'self' data: blob: https: http:; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#E9E4D8">
 <meta name="description" content="Vex 音乐，一张张可以翻听的纸质音乐卡片。">
@@ -10792,6 +10793,7 @@ window.addEventListener('pagehide', function(){
     tick(true);
   }
   function open(){
+    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.toggleLyrics === 'function'){ window.vexDesktop.toggleLyrics(); return; }
     if (pipWin){ try { pipWin.focus(); } catch(e){} return; }
     if (opening) return;
     if (!('documentPictureInPicture' in window) || !window.documentPictureInPicture || !window.documentPictureInPicture.requestWindow){
@@ -10824,6 +10826,7 @@ window.addEventListener('pagehide', function(){
     if (anchor && anchor.parentNode){ anchor.parentNode.insertBefore(btn, anchor.nextSibling); }
     else fctl.appendChild(btn);
     btn.addEventListener('click', function(e){ e.stopPropagation(); if (pipWin) close(); else open(); });
+    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.onLyricsState === 'function'){ window.vexDesktop.onLyricsState(function(on){ btn.classList.toggle('on', !!on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
   }
 
   document.addEventListener('keydown', function(e){

@@ -11,12 +11,22 @@ const {
   buildStateProbe, buildCommandScript, isAllowedCommand, normalizeState, EMPTY_STATE
 } = require('./lib/media-bridge.cjs');
 const { createUpdater } = require('./lib/updater.cjs');
+const { getRuntimeInfo } = require('./lib/runtime.cjs');
+const {
+  openExternalIfAllowed, isSameDocumentUrl, createSecureWebPreferences
+} = require('./lib/security.cjs');
+const { buildUpdateNoticeScript } = require('./lib/update-notice.cjs');
 
 const APP_NAME = 'VexApp';
 const APP_TITLE = 'VexApp · Vex 音乐';
 const IS_SMOKE = process.argv.includes('--smoke-test') && !app.isPackaged;
+const RUNTIME_INFO = Object.freeze(getRuntimeInfo({ app }));
 const ICON_PATH = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const TRAY_ICON_PATH = path.join(__dirname, 'build', 'tray.png');
+const STATE_POLL_MS = 500;
+const ISLAND_COLLAPSED = Object.freeze({ width: 376, height: 58 });
+const ISLAND_EXPANDED = Object.freeze({ width: 476, height: 132 });
+const LYRICS_SIZE = Object.freeze({ width: 860, height: 236 });
 
 app.setName(APP_NAME);
 // 和网页端保持一致：首次用户手势前不创建 / 解锁音频上下文
@@ -27,11 +37,23 @@ app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');
 let mainWindow = null;
 let miniWindow = null;
 let miniReady = false;
+let islandWindow = null;
+let islandReady = false;
+let islandExpanded = false;
+let islandBase = null;
+let islandAnimTimer = null;
+let islandBoundsSaveTimer = null;
+let lyricsWindow = null;
+let lyricsReady = false;
+let lyricsLocked = false;
+let lyricsBoundsSaveTimer = null;
 let tray = null;
 let stateStore = null;
 let updater = null;
 let isQuitting = false;
 let pageLoaded = false;
+let smokeStateFrozen = false;
+let prefs = {};
 
 let playbackState = { ...EMPTY_STATE };
 let statePollTimer = null;
@@ -58,22 +80,18 @@ if (!gotLock) {
     // 禁止内嵌 webview
     contents.on('will-attach-webview', (event) => event.preventDefault());
 
-    // 只允许停留在应用自己的本地页面；外链交给系统浏览器
-    contents.on('will-navigate', (event, targetUrl) => {
+    // 只允许停留在应用自己的本地页面；外链只放行白名单协议并交给系统浏览器
+    const handleNavigation = (event, targetUrl) => {
       const current = contents.getURL();
-      const base = current.split('#')[0];
-      const targetBase = String(targetUrl || '').split('#')[0];
-      if (targetBase === base) return;
+      if (isSameDocumentUrl(current, targetUrl)) return;
       event.preventDefault();
-      if (/^https?:\/\//i.test(targetUrl || '')) {
-        shell.openExternal(targetUrl).catch(() => {});
-      }
-    });
+      openExternalIfAllowed(shell, targetUrl);
+    };
+    contents.on('will-navigate', handleNavigation);
+    contents.on('will-redirect', handleNavigation);
 
     contents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url || '')) {
-        shell.openExternal(url).catch(() => {});
-      }
+      openExternalIfAllowed(shell, url);
       return { action: 'deny' };
     });
   });
@@ -96,30 +114,35 @@ if (!gotLock) {
 }
 
 function init() {
+  loadPrefs();
   stateStore = createWindowStateStore(path.join(app.getPath('userData'), 'window-state.json'));
 
-  // 权限最小化：只保留网页全屏，其余摄像头 / 麦克风 / 定位 / 通知等一律拒绝
+  // 权限最小化：只有主窗口能申请全屏，其余摄像头 / 麦克风 / 定位 / 通知等一律拒绝
   const ses = session.defaultSession;
-  ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission === 'fullscreen');
+  const isTrustedMain = (wc) => !!(mainWindow && !mainWindow.isDestroyed() && wc === mainWindow.webContents);
+  ses.setPermissionRequestHandler((wc, permission, callback) => {
+    callback(isTrustedMain(wc) && permission === 'fullscreen');
   });
-  ses.setPermissionCheckHandler((_wc, permission) => permission === 'fullscreen');
+  ses.setPermissionCheckHandler((wc, permission) => isTrustedMain(wc) && permission === 'fullscreen');
 
   registerMiniIpc();
+  registerIslandIpc();
+  registerLyricsIpc();
+  registerDesktopBridgeIpc();
+
+  updater = createUpdater({
+    app,
+    onStatus: handleUpdateStatus
+  });
+
   createMainWindow();
   createTray();
   registerMediaShortcuts();
 
-  updater = createUpdater({
-    app,
-    onStatus: (status) => {
-      if (status && status.state === 'downloaded') {
-        refreshTrayMenu(true);
-      } else if (status && (status.state === 'available' || status.state === 'error' || status.state === 'current')) {
-        refreshTrayMenu();
-      }
-    }
-  });
+  // 音乐灵动岛默认开启；桌面歌词默认关闭，但会记住上次是否开着
+  if (prefs.islandVisible !== false) createIslandWindow();
+  if (prefs.lyricsVisible === true) createLyricsWindow();
+  refreshTrayMenu(true);
 
   app.on('activate', () => {
     if (!mainWindow) createMainWindow();
@@ -168,17 +191,11 @@ function createMainWindow() {
     show: false,
     autoHideMenuBar: true,
     icon: ICON_PATH,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
+    webPreferences: createSecureWebPreferences(path.join(__dirname, 'preload.cjs'), {
       devTools: !app.isPackaged,
       // 隐藏到托盘时也不要暂停网页里的音频与计时器
       backgroundThrottling: false
-    }
+    })
   });
 
   // 保持桌面端品牌标题，不让网页标题覆盖任务栏窗口标题
@@ -223,6 +240,9 @@ function createMainWindow() {
     startStatePolling();
     refreshTrayMenu(true);
     pollPlaybackState();
+    sendLyricsOpenStateToMain();
+    sendUpdateStatusToRenderer();
+    installUpdateNotice();
     if (IS_SMOKE) runSmokeTest();
   });
 
@@ -316,6 +336,101 @@ function truncate(text, max) {
   return s.slice(0, Math.max(1, max - 1)) + '…';
 }
 
+function getDefaultUpdateStatus() {
+  return {
+    state: 'idle',
+    version: '',
+    percent: 0,
+    message: '',
+    mode: RUNTIME_INFO.mode,
+    supported: false,
+    autoUpdate: false,
+    manualDownloadUrl: RUNTIME_INFO.manualDownloadUrl,
+    checkedAt: 0
+  };
+}
+
+function getUpdateSnapshot() {
+  return {
+    runtime: {
+      mode: RUNTIME_INFO.mode,
+      autoUpdate: RUNTIME_INFO.mode === 'installed' && !!(updater && updater.enabled),
+      manualDownloadUrl: RUNTIME_INFO.manualDownloadUrl
+    },
+    update: updater ? updater.getStatus() : getDefaultUpdateStatus()
+  };
+}
+
+function sendUpdateStatusToRenderer() {
+  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return;
+  try {
+    mainWindow.webContents.send('desktop:update-status', getUpdateSnapshot());
+  } catch (_err) {}
+}
+
+function installUpdateNotice() {
+  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return;
+  mainWindow.webContents.executeJavaScript(buildUpdateNoticeScript(), true).catch((err) => {
+    console.warn('[VexApp] 注入更新提示失败:', err && err.message);
+  });
+}
+
+function handleUpdateStatus() {
+  refreshTrayMenu();
+  sendUpdateStatusToRenderer();
+}
+
+function checkForUpdates() {
+  if (!updater) return false;
+  return updater.check();
+}
+
+function openManualUpdateDownload() {
+  const status = updater ? updater.getStatus() : null;
+  const url = (status && status.manualDownloadUrl) || RUNTIME_INFO.manualDownloadUrl;
+  return openExternalIfAllowed(shell, url);
+}
+
+function buildUpdateMenuItems() {
+  const status = updater ? updater.getStatus() : getDefaultUpdateStatus();
+  const mode = status.mode || RUNTIME_INFO.mode;
+
+  if (mode === 'portable') {
+    return [{ label: '便携版请手动下载新版', click: openManualUpdateDownload }];
+  }
+  if (mode !== 'installed') {
+    return [{ label: '开发模式 · 自动更新已关闭', enabled: false }];
+  }
+  if (!status.supported) {
+    return [
+      { label: '自动更新已关闭', enabled: false },
+      { label: '手动下载新版', click: openManualUpdateDownload }
+    ];
+  }
+
+  const versionText = status.version ? ` v${status.version}` : '';
+  switch (status.state) {
+    case 'checking':
+      return [{ label: '正在检查更新…', enabled: false }];
+    case 'available':
+      return [{ label: `发现新版本${versionText}，准备下载…`, enabled: false }];
+    case 'downloading':
+      return [{ label: `正在下载更新${versionText}…`, enabled: false }];
+    case 'downloaded':
+      return [{ label: `重启安装更新${versionText}`, click: installUpdate }];
+    case 'error':
+      return [
+        { label: '重试检查更新', click: checkForUpdates },
+        { label: '手动下载新版', click: openManualUpdateDownload }
+      ];
+    default:
+      return [{
+        label: status.message === '已是最新版本' ? '已是最新版本（再检查一次）' : '检查更新',
+        click: checkForUpdates
+      }];
+  }
+}
+
 function buildTrayTemplate() {
   const visible = !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible());
   const hasTrack = !!playbackState.hasTrack;
@@ -336,20 +451,34 @@ function buildTrayTemplate() {
       type: 'checkbox',
       checked: !!(miniWindow && !miniWindow.isDestroyed()),
       click: toggleMiniWindow
+    },
+    {
+      label: '音乐灵动岛',
+      type: 'checkbox',
+      checked: !!(islandWindow && !islandWindow.isDestroyed()),
+      click: toggleIslandWindow
+    },
+    {
+      label: '桌面歌词',
+      type: 'checkbox',
+      checked: isLyricsOpen(),
+      click: toggleLyricsWindow
     }
   ];
 
-  const updateStatus = updater ? updater.getStatus() : null;
-  if (updateStatus && updateStatus.state === 'downloaded' && updateStatus.version) {
+  if (isLyricsOpen()) {
     template.push({
-      label: `重启安装更新 v${updateStatus.version}`,
-      click: installUpdate
+      label: '锁定桌面歌词（鼠标穿透）',
+      type: 'checkbox',
+      checked: lyricsLocked,
+      click: (item) => setLyricsLocked(!!item.checked)
     });
-  } else if (updateStatus && updateStatus.state === 'available' && updateStatus.version) {
-    template.push({
-      label: `正在下载更新 v${updateStatus.version}…`,
-      enabled: false
-    });
+  }
+
+  const updateItems = buildUpdateMenuItems();
+  if (updateItems.length) {
+    template.push({ type: 'separator' });
+    for (const item of updateItems) template.push(item);
   }
 
   if (isAutoStartSupported() && app.isPackaged) {
@@ -385,7 +514,16 @@ function refreshTrayMenu(force) {
     playbackState.playing,
     playbackState.title,
     !!(miniWindow && !miniWindow.isDestroyed()),
-    updateStatus ? [updateStatus.state, updateStatus.version] : null,
+    !!(islandWindow && !islandWindow.isDestroyed()),
+    isLyricsOpen(),
+    isLyricsOpen() ? lyricsLocked : null,
+    updateStatus ? [
+      updateStatus.state,
+      updateStatus.version,
+      updateStatus.message,
+      updateStatus.mode,
+      updateStatus.supported
+    ] : null,
     isAutoStartSupported() && app.isPackaged ? getAutoStart() : null
   ]);
   if (!force && key === trayMenuKey) return;
@@ -463,7 +601,7 @@ function dispatchMediaCommand(command, payload) {
 
 function startStatePolling() {
   stopStatePolling();
-  statePollTimer = setInterval(pollPlaybackState, 1000);
+  statePollTimer = setInterval(pollPlaybackState, STATE_POLL_MS);
 }
 
 function stopStatePolling() {
@@ -487,6 +625,7 @@ function pollPlaybackState() {
 }
 
 function applyPlaybackState(next) {
+  if (smokeStateFrozen) return;
   const prev = playbackState;
   playbackState = next;
 
@@ -498,7 +637,13 @@ function applyPlaybackState(next) {
     refreshTrayMenu();
     updateThumbarButtons();
   }
+  sendStateToFloating();
+}
+
+function sendStateToFloating() {
   sendStateToMini();
+  sendStateToIsland();
+  sendStateToLyrics();
 }
 
 function updateThumbarButtons() {
@@ -581,15 +726,10 @@ function createMiniWindow() {
     show: false,
     icon: ICON_PATH,
     title: 'VexApp 迷你播放器',
-    webPreferences: {
-      preload: path.join(__dirname, 'mini', 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
+    webPreferences: createSecureWebPreferences(path.join(__dirname, 'mini', 'preload.cjs'), {
       devTools: !app.isPackaged,
       backgroundThrottling: false
-    }
+    })
   });
 
   try { miniWindow.setAlwaysOnTop(true, 'floating'); } catch (_err) {}
@@ -637,10 +777,10 @@ function closeMiniWindow() {
   miniWindow.close();
 }
 
-function sendStateToMini() {
+function sendStateToMini(stateOverride) {
   if (!miniWindow || miniWindow.isDestroyed() || !miniReady) return;
   try {
-    miniWindow.webContents.send('mini:state', playbackState);
+    miniWindow.webContents.send('mini:state', stateOverride || playbackState);
   } catch (_err) {}
 }
 
@@ -682,6 +822,469 @@ function registerMiniIpc() {
           dispatchMediaCommand(message.name, message.payload);
         }
     }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* 偏好设置（灵动岛 / 桌面歌词开关记忆）                                  */
+/* ------------------------------------------------------------------ */
+
+function getPrefsPath() {
+  return path.join(app.getPath('userData'), 'prefs.json');
+}
+
+function loadPrefs() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(getPrefsPath(), 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) prefs = parsed;
+  } catch (_err) {
+    prefs = {};
+  }
+}
+
+function savePrefs() {
+  try {
+    const file = getPrefsPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(prefs, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[VexApp] 保存偏好设置失败:', err && err.message);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 音乐灵动岛                                                           */
+/* ------------------------------------------------------------------ */
+
+function isIslandOpen() {
+  return !!(islandWindow && !islandWindow.isDestroyed());
+}
+
+function clampIslandBase(base) {
+  const b = { x: Math.round(Number(base && base.x) || 0), y: Math.round(Number(base && base.y) || 0) };
+  const wa = screen.getDisplayMatching({
+    x: b.x, y: b.y, width: ISLAND_COLLAPSED.width, height: ISLAND_COLLAPSED.height
+  }).workArea;
+  const maxX = Math.max(wa.x, wa.x + wa.width - ISLAND_COLLAPSED.width);
+  const maxY = Math.max(wa.y, wa.y + wa.height - ISLAND_COLLAPSED.height);
+  return {
+    x: Math.min(Math.max(b.x, wa.x), maxX),
+    y: Math.min(Math.max(b.y, wa.y), maxY)
+  };
+}
+
+function getIslandBounds(expanded, base) {
+  const b = clampIslandBase(base || islandBase || { x: 0, y: 0 });
+  const width = expanded ? ISLAND_EXPANDED.width : ISLAND_COLLAPSED.width;
+  const height = expanded ? ISLAND_EXPANDED.height : ISLAND_COLLAPSED.height;
+  const wa = screen.getDisplayMatching({
+    x: b.x, y: b.y, width: ISLAND_COLLAPSED.width, height: ISLAND_COLLAPSED.height
+  }).workArea;
+  const centerX = b.x + ISLAND_COLLAPSED.width / 2;
+  let x = Math.round(centerX - width / 2);
+  let y = b.y;
+  x = Math.min(Math.max(x, wa.x), Math.max(wa.x, wa.x + wa.width - width));
+  y = Math.min(Math.max(y, wa.y), Math.max(wa.y, wa.y + wa.height - height));
+  return { x, y, width, height };
+}
+
+function createIslandWindow() {
+  if (isIslandOpen()) {
+    islandWindow.showInactive();
+    return islandWindow;
+  }
+
+  const opts = {
+    width: ISLAND_COLLAPSED.width,
+    height: ISLAND_COLLAPSED.height,
+    minWidth: ISLAND_COLLAPSED.width,
+    minHeight: ISLAND_COLLAPSED.height,
+    maxWidth: ISLAND_COLLAPSED.width,
+    maxHeight: ISLAND_COLLAPSED.height
+  };
+  const saved = stateStore.get('island', getWorkAreas(), opts);
+  const hasSaved = typeof stateStore.has === 'function' && stateStore.has('island');
+  const wa = screen.getPrimaryDisplay().workArea;
+  islandBase = clampIslandBase({
+    x: hasSaved ? saved.x : Math.round(wa.x + (wa.width - ISLAND_COLLAPSED.width) / 2),
+    y: hasSaved ? saved.y : wa.y + 10
+  });
+  islandExpanded = false;
+  islandReady = false;
+
+  islandWindow = new BrowserWindow({
+    x: islandBase.x,
+    y: islandBase.y,
+    width: ISLAND_COLLAPSED.width,
+    height: ISLAND_COLLAPSED.height,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    icon: ICON_PATH,
+    title: 'VexApp 音乐灵动岛',
+    webPreferences: createSecureWebPreferences(path.join(__dirname, 'island', 'preload.cjs'), {
+      devTools: !app.isPackaged,
+      backgroundThrottling: false
+    })
+  });
+
+  try { islandWindow.setAlwaysOnTop(true, 'floating'); } catch (_err) {}
+
+  islandWindow.once('ready-to-show', () => {
+    if (!islandWindow || islandWindow.isDestroyed()) return;
+    islandWindow.showInactive();
+  });
+
+  islandWindow.webContents.on('did-finish-load', () => {
+    islandReady = true;
+    sendStateToIsland();
+  });
+
+  islandWindow.on('move', scheduleSaveIslandState);
+  islandWindow.on('closed', () => {
+    islandReady = false;
+    islandExpanded = false;
+    islandWindow = null;
+    refreshTrayMenu(true);
+  });
+
+  islandWindow.loadFile(path.join(__dirname, 'island', 'index.html')).catch((err) => {
+    console.warn('[VexApp] 音乐灵动岛加载失败:', err && err.message);
+  });
+
+  refreshTrayMenu(true);
+  return islandWindow;
+}
+
+function closeIslandWindow() {
+  if (!isIslandOpen()) return;
+  if (islandAnimTimer) {
+    clearInterval(islandAnimTimer);
+    islandAnimTimer = null;
+  }
+  saveIslandStateNow();
+  if (!isQuitting) {
+    prefs.islandVisible = false;
+    savePrefs();
+  }
+  try { islandWindow.close(); } catch (_err) {}
+  refreshTrayMenu(true);
+}
+
+function toggleIslandWindow() {
+  if (isIslandOpen()) {
+    closeIslandWindow();
+  } else {
+    prefs.islandVisible = true;
+    savePrefs();
+    createIslandWindow();
+  }
+  refreshTrayMenu(true);
+}
+
+function setIslandExpanded(expanded) {
+  const next = !!expanded;
+  islandExpanded = next;
+  if (!isIslandOpen()) return;
+  const from = islandWindow.getBounds();
+  const to = getIslandBounds(next);
+  if (islandAnimTimer) {
+    clearInterval(islandAnimTimer);
+    islandAnimTimer = null;
+  }
+  if (from.x === to.x && from.y === to.y && from.width === to.width && from.height === to.height) return;
+
+  const started = Date.now();
+  const duration = 160;
+  islandAnimTimer = setInterval(() => {
+    if (!isIslandOpen()) {
+      clearInterval(islandAnimTimer);
+      islandAnimTimer = null;
+      return;
+    }
+    const p = Math.min(1, (Date.now() - started) / duration);
+    const e = 1 - Math.pow(1 - p, 3);
+    try {
+      islandWindow.setBounds({
+        x: Math.round(from.x + (to.x - from.x) * e),
+        y: Math.round(from.y + (to.y - from.y) * e),
+        width: Math.round(from.width + (to.width - from.width) * e),
+        height: Math.round(from.height + (to.height - from.height) * e)
+      });
+    } catch (_err) {}
+    if (p >= 1) {
+      clearInterval(islandAnimTimer);
+      islandAnimTimer = null;
+    }
+  }, 16);
+}
+
+function saveIslandStateNow() {
+  if (islandBoundsSaveTimer) {
+    clearTimeout(islandBoundsSaveTimer);
+    islandBoundsSaveTimer = null;
+  }
+  if (!isIslandOpen() || !stateStore) return;
+  const b = islandWindow.getBounds();
+  const base = clampIslandBase({
+    x: b.x + b.width / 2 - ISLAND_COLLAPSED.width / 2,
+    y: b.y
+  });
+  islandBase = base;
+  stateStore.set('island', {
+    x: base.x,
+    y: base.y,
+    width: ISLAND_COLLAPSED.width,
+    height: ISLAND_COLLAPSED.height,
+    maximized: false
+  });
+}
+
+function scheduleSaveIslandState() {
+  if (islandAnimTimer) return;
+  if (islandBoundsSaveTimer) clearTimeout(islandBoundsSaveTimer);
+  islandBoundsSaveTimer = setTimeout(saveIslandStateNow, 300);
+}
+
+function sendStateToIsland(stateOverride) {
+  if (!isIslandOpen() || !islandReady) return;
+  try {
+    islandWindow.webContents.send('island:state', Object.assign({}, stateOverride || playbackState, {
+      lyricsOpen: isLyricsOpen()
+    }));
+  } catch (_err) {}
+}
+
+function registerIslandIpc() {
+  ipcMain.on('island:command', (event, message) => {
+    if (!isIslandOpen() || event.sender !== islandWindow.webContents) return;
+    if (!message || typeof message !== 'object' || typeof message.name !== 'string') return;
+
+    switch (message.name) {
+      case 'requestState':
+        sendStateToIsland();
+        break;
+      case 'setExpanded':
+        setIslandExpanded(!!message.expanded);
+        break;
+      case 'showMain':
+        showMainWindow();
+        break;
+      case 'toggleLyrics':
+        toggleLyricsWindow();
+        break;
+      default:
+        if (isAllowedCommand(message.name)) {
+          dispatchMediaCommand(message.name, message.payload);
+        }
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* 桌面歌词（原生悬浮窗）                                                */
+/* ------------------------------------------------------------------ */
+
+function isLyricsOpen() {
+  return !!(lyricsWindow && !lyricsWindow.isDestroyed());
+}
+
+function createLyricsWindow() {
+  if (isLyricsOpen()) {
+    lyricsWindow.showInactive();
+    return lyricsWindow;
+  }
+
+  const opts = {
+    width: LYRICS_SIZE.width,
+    height: LYRICS_SIZE.height,
+    minWidth: LYRICS_SIZE.width,
+    minHeight: LYRICS_SIZE.height,
+    maxWidth: LYRICS_SIZE.width,
+    maxHeight: LYRICS_SIZE.height
+  };
+  const saved = stateStore.get('lyrics', getWorkAreas(), opts);
+  const hasSaved = typeof stateStore.has === 'function' && stateStore.has('lyrics');
+  const wa = screen.getPrimaryDisplay().workArea;
+  const x = hasSaved ? saved.x : Math.round(wa.x + Math.max(0, wa.width - LYRICS_SIZE.width) / 2);
+  const y = hasSaved ? saved.y : Math.max(wa.y, wa.y + wa.height - LYRICS_SIZE.height - 56);
+
+  lyricsReady = false;
+  lyricsLocked = false;
+
+  lyricsWindow = new BrowserWindow({
+    x,
+    y,
+    width: LYRICS_SIZE.width,
+    height: LYRICS_SIZE.height,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    icon: ICON_PATH,
+    title: 'VexApp 桌面歌词',
+    webPreferences: createSecureWebPreferences(path.join(__dirname, 'lyrics', 'preload.cjs'), {
+      devTools: !app.isPackaged,
+      backgroundThrottling: false
+    })
+  });
+
+  try { lyricsWindow.setAlwaysOnTop(true, 'screen-saver'); } catch (_err) {}
+  try { lyricsWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_err) {}
+  try { lyricsWindow.setIgnoreMouseEvents(false); } catch (_err) {}
+
+  lyricsWindow.once('ready-to-show', () => {
+    if (!isLyricsOpen()) return;
+    lyricsWindow.showInactive();
+  });
+
+  lyricsWindow.webContents.on('did-finish-load', () => {
+    lyricsReady = true;
+    sendStateToLyrics();
+    sendLyricsOpenStateToMain();
+  });
+
+  lyricsWindow.on('move', scheduleSaveLyricsState);
+  lyricsWindow.on('closed', () => {
+    lyricsReady = false;
+    lyricsLocked = false;
+    lyricsWindow = null;
+    if (!isQuitting) {
+      prefs.lyricsVisible = false;
+      savePrefs();
+    }
+    sendLyricsOpenStateToMain();
+    refreshTrayMenu(true);
+  });
+
+  lyricsWindow.loadFile(path.join(__dirname, 'lyrics', 'index.html')).catch((err) => {
+    console.warn('[VexApp] 桌面歌词加载失败:', err && err.message);
+  });
+
+  sendLyricsOpenStateToMain();
+  refreshTrayMenu(true);
+  return lyricsWindow;
+}
+
+function closeLyricsWindow() {
+  if (!isLyricsOpen()) return;
+  saveLyricsStateNow();
+  if (!isQuitting) {
+    prefs.lyricsVisible = false;
+    savePrefs();
+  }
+  const win = lyricsWindow;
+  try { win.close(); } catch (_err) {}
+  refreshTrayMenu(true);
+}
+
+function toggleLyricsWindow() {
+  if (isLyricsOpen()) {
+    closeLyricsWindow();
+  } else {
+    prefs.lyricsVisible = true;
+    savePrefs();
+    createLyricsWindow();
+  }
+  refreshTrayMenu(true);
+}
+
+function setLyricsLocked(locked) {
+  lyricsLocked = !!locked;
+  if (isLyricsOpen()) {
+    try {
+      if (lyricsLocked) lyricsWindow.setIgnoreMouseEvents(true, { forward: true });
+      else lyricsWindow.setIgnoreMouseEvents(false);
+    } catch (_err) {}
+    sendStateToLyrics();
+  }
+  refreshTrayMenu(true);
+}
+
+function saveLyricsStateNow() {
+  if (lyricsBoundsSaveTimer) {
+    clearTimeout(lyricsBoundsSaveTimer);
+    lyricsBoundsSaveTimer = null;
+  }
+  if (!isLyricsOpen() || !stateStore) return;
+  const b = lyricsWindow.getBounds();
+  stateStore.set('lyrics', {
+    x: b.x,
+    y: b.y,
+    width: LYRICS_SIZE.width,
+    height: LYRICS_SIZE.height,
+    maximized: false
+  });
+}
+
+function scheduleSaveLyricsState() {
+  if (lyricsBoundsSaveTimer) clearTimeout(lyricsBoundsSaveTimer);
+  lyricsBoundsSaveTimer = setTimeout(saveLyricsStateNow, 300);
+}
+
+function sendStateToLyrics(stateOverride, lockedOverride) {
+  if (!isLyricsOpen() || !lyricsReady) return;
+  const locked = lockedOverride === undefined ? lyricsLocked : !!lockedOverride;
+  try {
+    lyricsWindow.webContents.send('lyrics:state', Object.assign({}, stateOverride || playbackState, { locked }));
+  } catch (_err) {}
+}
+
+function sendLyricsOpenStateToMain() {
+  if (!mainWindow || mainWindow.isDestroyed() || !pageLoaded) return;
+  try {
+    mainWindow.webContents.send('desktop:lyrics-state', isLyricsOpen());
+  } catch (_err) {}
+}
+
+function registerLyricsIpc() {
+  ipcMain.on('lyrics:command', (event, message) => {
+    if (!isLyricsOpen() || event.sender !== lyricsWindow.webContents) return;
+    if (!message || typeof message !== 'object' || typeof message.name !== 'string') return;
+
+    switch (message.name) {
+      case 'requestState':
+        sendStateToLyrics();
+        break;
+      case 'closeLyrics':
+        closeLyricsWindow();
+        break;
+      case 'setLocked':
+        setLyricsLocked(!!message.locked);
+        break;
+      default:
+        if (isAllowedCommand(message.name)) {
+          dispatchMediaCommand(message.name, message.payload);
+        }
+    }
+  });
+}
+
+function registerDesktopBridgeIpc() {
+  ipcMain.on('desktop:toggle-lyrics', (event) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
+    toggleLyricsWindow();
+  });
+
+  // 渲染层只读更新状态；检查、重启安装、手动下载都只在主进程托盘里触发
+  ipcMain.handle('desktop:get-update-status', (event) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return null;
+    return getUpdateSnapshot();
   });
 }
 
@@ -738,8 +1341,15 @@ function setAutoStart(enabled) {
 
 function installUpdate() {
   if (!updater) return;
+  if (updater.getStatus().state !== 'downloaded') return;
   isQuitting = true;
-  updater.quitAndInstall();
+  let ok = false;
+  try {
+    ok = !!updater.quitAndInstall();
+  } catch (err) {
+    console.warn('[VexApp] 重启安装更新失败:', err && err.message);
+  }
+  if (!ok) isQuitting = false;
 }
 
 function cleanupBeforeQuit() {
@@ -752,8 +1362,22 @@ function cleanupBeforeQuit() {
     clearTimeout(miniBoundsSaveTimer);
     miniBoundsSaveTimer = null;
   }
+  if (islandAnimTimer) {
+    clearInterval(islandAnimTimer);
+    islandAnimTimer = null;
+  }
+  if (islandBoundsSaveTimer) {
+    clearTimeout(islandBoundsSaveTimer);
+    islandBoundsSaveTimer = null;
+  }
+  if (lyricsBoundsSaveTimer) {
+    clearTimeout(lyricsBoundsSaveTimer);
+    lyricsBoundsSaveTimer = null;
+  }
   try { saveMainStateNow(); } catch (_err) {}
   try { saveMiniStateNow(); } catch (_err) {}
+  try { saveIslandStateNow(); } catch (_err) {}
+  try { saveLyricsStateNow(); } catch (_err) {}
   if (updater) {
     try { updater.dispose(); } catch (_err) {}
     updater = null;
@@ -773,7 +1397,7 @@ async function runSmokeTest() {
   try {
     await sleep(1800);
     const desktop = await mainWindow.webContents.executeJavaScript(
-      '!!(window.vexDesktop && window.vexDesktop.isDesktop && window.vexDesktop.app === "VexApp")',
+      '!!(window.vexDesktop && window.vexDesktop.isDesktop && window.vexDesktop.app === "VexApp" && typeof window.vexDesktop.toggleLyrics === "function" && typeof window.vexDesktop.onLyricsState === "function" && typeof window.vexDesktop.getUpdateStatus === "function" && typeof window.vexDesktop.onUpdateStatus === "function")',
       false
     ).catch(() => false);
     const probe = normalizeState(await withTimeout(
@@ -781,32 +1405,84 @@ async function runSmokeTest() {
       1500,
       null
     ));
+    const updateSnapshot = await mainWindow.webContents.executeJavaScript(
+      'window.vexDesktop.getUpdateStatus().then(function (s) { return { runtime: s && s.runtime, update: s && s.update }; })',
+      false
+    ).catch(() => null);
+    const noticeOk = await mainWindow.webContents.executeJavaScript(
+      '!!document.getElementById("vex-desktop-update-notice")',
+      false
+    ).catch(() => false);
+    const updateOk = !!(updateSnapshot && updateSnapshot.runtime && updateSnapshot.runtime.mode === 'dev' && updateSnapshot.update && updateSnapshot.update.state === 'idle' && updateSnapshot.update.supported === false);
     toggleMiniWindow();
-    await sleep(1200);
+    if (!isIslandOpen()) createIslandWindow();
+    if (!isLyricsOpen()) createLyricsWindow();
+    await sleep(1000);
+    for (let i = 0; i < 30 && !(islandReady && lyricsReady); i++) await sleep(100);
     const miniAlive = !!(miniWindow && !miniWindow.isDestroyed());
+    const islandAlive = isIslandOpen();
+    const lyricsAlive = isLyricsOpen();
 
-    if (miniAlive && process.env.VEXAPP_SMOKE_SHOT_DIR) {
+    const shotDir = process.env.VEXAPP_SMOKE_SHOT_DIR;
+    if (shotDir && miniAlive && islandAlive && lyricsAlive) {
       try {
-        miniWindow.webContents.send('mini:state', {
-          ready: true, hasTrack: true, title: '晴天', artist: '周杰伦',
-          cover: '', playing: true, currentTime: 154, duration: 269
+        const demoState = normalizeState({
+          ready: true,
+          hasTrack: true,
+          title: '晴天',
+          artist: '周杰伦',
+          cover: '',
+          playing: true,
+          currentTime: 154,
+          duration: 269,
+          lyric: {
+            has: true,
+            prev: '故事的小黄花 从出生那年就飘着',
+            text: '刮风这天 我试过握着你手',
+            next: '但偏偏 雨渐渐 大到我看你不见',
+            lineStart: 151,
+            lineEnd: 158,
+            index: 3,
+            count: 9
+          }
         });
-        await sleep(500);
-        const shotDir = process.env.VEXAPP_SMOKE_SHOT_DIR;
         fs.mkdirSync(shotDir, { recursive: true });
-        fs.writeFileSync(path.join(shotDir, 'mini.png'), (await miniWindow.webContents.capturePage()).toPNG());
+        smokeStateFrozen = true;
+        stopStatePolling();
+        await sleep(200);
+        sendStateToMini(demoState);
+        sendStateToIsland(demoState);
+        sendStateToLyrics(demoState, false);
+        await sleep(600);
+        fs.writeFileSync(path.join(shotDir, 'mini-player.png'), (await miniWindow.webContents.capturePage()).toPNG());
+        fs.writeFileSync(path.join(shotDir, 'island.png'), (await islandWindow.webContents.capturePage()).toPNG());
+        fs.writeFileSync(path.join(shotDir, 'lyrics.png'), (await lyricsWindow.webContents.capturePage()).toPNG());
         fs.writeFileSync(path.join(shotDir, 'main.png'), (await mainWindow.webContents.capturePage()).toPNG());
+
+        islandWindow.webContents.sendInputEvent({ type: 'mouseMove', x: 120, y: 28 });
+        await sleep(700);
+        fs.writeFileSync(path.join(shotDir, 'island-expanded.png'), (await islandWindow.webContents.capturePage()).toPNG());
+        await islandWindow.webContents.executeJavaScript(
+          'document.getElementById("shell").dispatchEvent(new MouseEvent("mouseleave")); true;',
+          false
+        ).catch(() => false);
+        await sleep(600);
       } catch (err) {
         console.warn('[VexApp] 截图失败:', err && err.message);
       }
     }
 
-    const ok = !!(desktop && probe.ready && miniAlive && mainWindow && !mainWindow.isDestroyed());
+    const ok = !!(desktop && probe.ready && miniAlive && islandAlive && lyricsAlive && updateOk && noticeOk && mainWindow && !mainWindow.isDestroyed());
     console.log('VEXAPP_SMOKE ' + JSON.stringify({
       ok,
       desktop,
       probe,
       mini: miniAlive,
+      island: islandAlive,
+      lyrics: lyricsAlive,
+      update: updateSnapshot,
+      updateOk,
+      notice: noticeOk,
       tray: !!tray,
       shortcuts: registeredShortcuts,
       windowVisible: !!(mainWindow && mainWindow.isVisible())

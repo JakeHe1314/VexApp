@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const {
   ALLOWED_COMMANDS, buildStateProbe, buildCommandScript, isAllowedCommand,
-  normalizeRatio, normalizeState, formatTime
+  normalizeRatio, normalizeState, normalizeLyric, formatTime
 } = require('../lib/media-bridge.cjs');
 
 test('只允许白名单里的媒体命令', () => {
@@ -44,8 +44,48 @@ test('seekRatio 会被归一化到 0 到 1，不拼接任意字符串', () => {
 test('状态探针只读并带完整降级返回', () => {
   const probe = buildStateProbe();
   assert.match(probe, /window\.__VEX__/);
+  assert.match(probe, /V\.LYR/);
   assert.match(probe, /ready: false/);
   assert.doesNotMatch(probe, /localStorage|fetch\(|openExternal/);
+});
+
+test('状态探针能从网页 LYR 里定位当前歌词并过滤制作信息', () => {
+  const probe = buildStateProbe();
+  const mockWindow = {
+    __VEX__: {
+      cur: () => ({
+        dataset: { song: 'demo' },
+        querySelector(sel) {
+          if (sel === '.meta .t') return { getAttribute: () => '晴天', textContent: '晴天' };
+          if (sel === '.meta .a') return { textContent: '周杰伦' };
+          if (sel === '.cover img') return { currentSrc: 'https://example.com/a.jpg', src: '' };
+          return null;
+        }
+      }),
+      audio: () => ({ currentTime: 24, duration: 269, paused: false }),
+      playing: () => true,
+      LYR: {
+        demo: [
+          [0, '作词：徐若瑄'],
+          [10, '故事的小黄花'],
+          [20, '从出生那年就飘着'],
+          [30, '童年的荡秋千']
+        ]
+      }
+    }
+  };
+  const raw = new Function('window', `return ${probe}`)(mockWindow);
+  const s = normalizeState(raw);
+  assert.equal(s.title, '晴天');
+  assert.equal(s.artist, '周杰伦');
+  assert.equal(s.lyric.has, true);
+  assert.equal(s.lyric.prev, '故事的小黄花');
+  assert.equal(s.lyric.text, '从出生那年就飘着');
+  assert.equal(s.lyric.next, '童年的荡秋千');
+  assert.equal(s.lyric.lineStart, 20);
+  assert.equal(s.lyric.lineEnd, 30);
+  assert.equal(s.lyric.index, 1);
+  assert.equal(s.lyric.count, 3);
 });
 
 test('normalizeState 清洗字段和非法封面地址', () => {
@@ -66,6 +106,7 @@ test('normalizeState 清洗字段和非法封面地址', () => {
   assert.equal(s.currentTime, 30);
   assert.equal(s.duration, 30);
   assert.equal(s.playing, true);
+  assert.equal(s.lyric.has, false);
 
   const https = normalizeState({ cover: 'https://example.com/a.jpg', currentTime: -5 });
   assert.equal(https.cover, 'https://example.com/a.jpg');
@@ -73,8 +114,34 @@ test('normalizeState 清洗字段和非法封面地址', () => {
 
   assert.deepEqual(normalizeState(null), {
     ready: false, hasTrack: false, title: '', artist: '', cover: '',
-    playing: false, currentTime: 0, duration: 0
+    playing: false, currentTime: 0, duration: 0,
+    lyric: { has: false, prev: '', text: '', next: '', lineStart: 0, lineEnd: 0, index: -1, count: 0 }
   });
+});
+
+test('normalizeLyric 清洗歌词字段并截断超长文本', () => {
+  const l = normalizeLyric({
+    has: 1,
+    prev: '上一句',
+    text: '当前句'.repeat(200),
+    next: '下一句',
+    lineStart: 12,
+    lineEnd: 8,
+    index: 3.9,
+    count: 9
+  });
+  assert.equal(l.has, true);
+  assert.equal(l.prev, '上一句');
+  assert.equal(l.text.length, 300);
+  assert.equal(l.next, '下一句');
+  assert.equal(l.lineStart, 12);
+  assert.equal(l.lineEnd, 12);
+  assert.equal(l.index, 3);
+  assert.equal(l.count, 9);
+
+  const empty = normalizeLyric({ has: true, text: '', next: '' });
+  assert.equal(empty.has, false);
+  assert.equal(empty.index, -1);
 });
 
 test('formatTime 格式化时间', () => {

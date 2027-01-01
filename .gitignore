@@ -1,5 +1,15 @@
 node_modules/
 dist/
+out/
 *.log
+*.tmp
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/

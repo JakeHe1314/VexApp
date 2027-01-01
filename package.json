@@ -1,7 +1,7 @@
 {
   "name": "vexapp",
-  "version": "0.1.0",
-  "description": "VexApp — Vex 音乐的桌面端：托盘、媒体键、迷你播放器、安装包与自动更新",
+  "version": "0.1.1",
+  "description": "VexApp — Vex 音乐的桌面端：托盘、媒体键、迷你播放器、音乐灵动岛、原生桌面歌词、安装包与自动更新",
   "main": "main.cjs",
   "author": "JakeHe1314",
   "license": "UNLICENSED",
@@ -14,6 +14,8 @@
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
     "smoke": "node scripts/smoke-test.mjs",
+    "check:security": "node scripts/security-scan.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
     "dist": "electron-builder --win nsis portable --x64 --publish never",
     "dist:dir": "electron-builder --dir --publish never"
   },
@@ -37,6 +39,8 @@
       "preload.cjs",
       "lib/**/*",
       "mini/**/*",
+      "island/**/*",
+      "lyrics/**/*",
       "web/**/*",
       "build/**/*",
       "package.json"
