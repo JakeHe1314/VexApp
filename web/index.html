@@ -4822,16 +4822,35 @@ html.vxki-lock, html.vxki-lock body{overflow:hidden!important;overscroll-behavio
     LYR_STATE[id] = st;
     try { document.dispatchEvent(new CustomEvent('vexlyricstate', { detail: { id: String(id), status: st } })); } catch(e){}
   }
-  function rawLyric(id){
-    if (window.vexDesktop && typeof window.vexDesktop.fetchLyric === 'function'){
-      return window.vexDesktop.fetchLyric(id);
-    }
+  function rawLyricCloud(id){
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var to = setTimeout(function(){ try { if (ctl) ctl.abort(); } catch(e){} }, 8000);
+    return fetch('https://vexmusic-api.netlify.app/api/lyric?id=' + encodeURIComponent(id), ctl ? { signal: ctl.signal } : {})
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function(j){
+        clearTimeout(to);
+        if (!j || (j.code !== undefined && j.code !== 200)) throw new Error('cloud lyric failed');
+        function txt(v){ if (!v) return ''; if (typeof v === 'string') return v; return v.lyric || v.lrc || ''; }
+        return { ok: true, lrc: txt(j.lrc), yrc: txt(j.yrc), source: 'cloud' };
+      }, function(e){ clearTimeout(to); throw e; });
+  }
+  function rawLyricVkeys(id){
     var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var to = setTimeout(function(){ try { if (ctl) ctl.abort(); } catch(e){} }, 8000);
     return fetch('https://api.vkeys.cn/v2/music/netease/lyric?id=' + encodeURIComponent(id), ctl ? { signal: ctl.signal } : {})
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(j){ clearTimeout(to); var d = j && j.data; return { ok: !!d, lrc: d ? (d.lrc || d.lyric || '') : '', yrc: d ? (d.yrc || '') : '' }; },
         function(e){ clearTimeout(to); throw e; });
+  }
+  function rawLyric(id){
+    id = String(id || '');
+    if (window.vexDesktop && typeof window.vexDesktop.fetchLyric === 'function'){
+      return Promise.resolve().then(function(){ return window.vexDesktop.fetchLyric(id); }).catch(function(){ return null; }).then(function(res){
+        if (res && res.ok !== false) return res;
+        return rawLyricCloud(id).catch(function(){ return rawLyricVkeys(id); });
+      });
+    }
+    return rawLyricCloud(id).catch(function(){ return rawLyricVkeys(id); });
   }
   function fetchLyricOnce(id, force){
     id = String(id || ''); if (!id) return;
@@ -6094,6 +6113,7 @@ window.addEventListener('pagehide', function(){
   var MAX = 10;
   var SEARCH_API = 'https://api.vkeys.cn/v2/music/netease?word=';
   var LYRIC_API = 'https://api.vkeys.cn/v2/music/netease/lyric?id=';
+  var CLOUD_API = 'https://vexmusic-api.netlify.app/api';
   var TONES = ['#EDE6D5', '#F2ECDC', '#E8E3D3', '#F5EFE2', '#EAE4D4'];
   var VEX = window.__VEX__;
   if (!VEX || !VEX.open || !VEX.stages) return;
@@ -6433,20 +6453,20 @@ window.addEventListener('pagehide', function(){
     return -1;
   }
   function fetchLyric(p, it, slot){
-    var req = (typeof window.__VEXFETCHLYRICRAW__ === 'function')
-      ? window.__VEXFETCHLYRICRAW__(it.id)
-      : fetch(LYRIC_API + encodeURIComponent(it.id)).then(function(r){ return r.json(); }).then(function(j){
-          var d = j && j.data;
-          return { ok: !!d, lrc: d ? (d.lrc || d.lyric || '') : '', yrc: d ? (d.yrc || '') : '' };
-        });
-    Promise.resolve(req).then(function(res){
-      if (!res || res.ok === false) return;
-      var lrc = res.lrc || '', yrc = res.yrc || '';
+    function apply(res){
+      if (!res || res.ok === false) return false;
+      var data = (res.data && typeof res.data === 'object') ? res.data : res;
+      var lrc = data.lrc || data.lyric || '';
+      if (lrc && typeof lrc === 'object') lrc = lrc.lyric || lrc.lrc || '';
+      var yrc = data.yrc || '';
+      if (yrc && typeof yrc === 'object') yrc = yrc.lyric || '';
+      if (typeof lrc !== 'string') lrc = '';
+      if (typeof yrc !== 'string') yrc = '';
+      if (!lrc && !yrc) return false;
       var X = window.__VEXYRC__;
-      if (!lrc && !yrc) return;
       var arr = lrc ? parseLRC(lrc) : null;
       if ((!arr || !arr.length) && yrc && X) arr = X.parseYRC(yrc);
-      if (!arr || !arr.length) return;
+      if (!arr || !arr.length) return false;
       if (yrc && X) X.attach(arr, yrc);
       it.lyr = X ? X.saveRows(arr) : arr.map(function(r){ return [r[0], r[1]]; });
       it.q = '「' + arr[0][1] + '」';
@@ -6456,7 +6476,21 @@ window.addEventListener('pagehide', function(){
       var q = slot.querySelector('.meta .q');
       if (q) q.textContent = it.q;
       save();
-    }).catch(function(){});
+      return true;
+    }
+    var bridge = (typeof window.__VEXFETCHLYRICRAW__ === 'function')
+      ? Promise.resolve().then(function(){ return window.__VEXFETCHLYRICRAW__(it.id); })
+      : Promise.resolve(null);
+    bridge.then(function(res){
+      if (!apply(res)) throw new Error('no lrc');
+    }).catch(function(){
+      return fetchJsonTimeout(CLOUD_API + '/lyric?id=' + encodeURIComponent(it.id), 12000).then(function(j){
+        if (apply(j)) return;
+        throw new Error('no lrc');
+      });
+    }).catch(function(){
+      return fetchJsonTimeout(LYRIC_API + encodeURIComponent(it.id), 9000).then(function(j){ apply(j && j.data); }).catch(function(){});
+    });
   }
   function addSong(r, pi){
     var p = pages[pi];
@@ -6537,15 +6571,56 @@ window.addEventListener('pagehide', function(){
       });
     });
   }
+  function fetchJsonTimeout(url, ms){
+    var opt = { mode: 'cors', credentials: 'omit', cache: 'no-store' };
+    if (typeof AbortController === 'undefined') return fetch(url, opt).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    var ctl = new AbortController();
+    var to = setTimeout(function(){ try { ctl.abort(); } catch (e){} }, ms || 10000);
+    opt.signal = ctl.signal;
+    return fetch(url, opt).then(function(r){ clearTimeout(to); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }, function(e){ clearTimeout(to); throw e; });
+  }
+  function mapCloudSongs(j){
+    var songs = (j && j.result && j.result.songs) || [];
+    return songs.map(function(s){
+      var ar = s.ar || s.artists || [];
+      var al = s.al || s.album || {};
+      return {
+        id: s.id,
+        song: s.name || '',
+        singer: ar.map(function(a){ return a && a.name; }).filter(Boolean).join(' / '),
+        album: al.name || '',
+        cover: al.picUrl || ''
+      };
+    }).filter(function(x){ return x.id && x.song; });
+  }
+  function fetchCloudSearch(q){
+    return fetchJsonTimeout(CLOUD_API + '/cloudsearch?keywords=' + encodeURIComponent(q) + '&type=1&limit=12', 12000).then(function(j){
+      if (j && j.code && j.code !== 200) throw new Error(j.message || '接口错误');
+      return mapCloudSongs(j);
+    });
+  }
+  function fetchVkeysSearch(q){
+    return fetchJsonTimeout(SEARCH_API + encodeURIComponent(q) + '&limit=12', 8000).then(function(j){
+      if (!j || (j.code && j.code !== 200)) throw new Error((j && j.message) || '接口错误');
+      var arr = j.data || [];
+      if (!Array.isArray(arr)) arr = [arr];
+      return arr.map(function(r){
+        return { id: r.id, song: r.song || r.name || '', singer: r.singer || r.artist || '', album: r.album || '', cover: r.cover || '' };
+      }).filter(function(x){ return x.id && x.song; });
+    });
+  }
+  var searchSeq = 0;
   function search(){
     var q = (input.value || '').trim();
     if (!q){ input.focus(); return; }
+    var seq = ++searchSeq;
     listBox.innerHTML = '<div class="sempty">搜索中…</div>';
-    fetch(SEARCH_API + encodeURIComponent(q) + '&limit=12').then(function(r){ return r.json(); }).then(function(j){
-      if (!j || (j.code && j.code !== 200)) throw new Error((j && j.message) || '接口错误');
-      renderResults(j.data || []);
-    }).catch(function(e){
-      listBox.innerHTML = '<div class="sempty">搜索失败：' + esc(e.message || '网络不通') + '</div>';
+    fetchCloudSearch(q).catch(function(){ return fetchVkeysSearch(q); }).then(function(list){
+      if (seq !== searchSeq) return;
+      renderResults(list);
+    }).catch(function(){
+      if (seq !== searchSeq) return;
+      listBox.innerHTML = '<div class="sempty">搜索失败：搜歌服务暂时连不上，请稍后再试</div>';
     });
   }
 
@@ -7999,12 +8074,23 @@ window.addEventListener('pagehide', function(){
       lyr[s.id] = V.LYR[s.id].map(function(r){ return r[1]; }).filter(function(x){ return x && x.length >= 5 && x.length <= 34; });
       return;
     }
-    fetch('https://api.vkeys.cn/v2/music/netease/lyric?id=' + encodeURIComponent(s.id), { signal: AbortSignal.timeout(9000) })
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        var d = j && j.data, arr = d ? parse(d.lrc || d.lyric) : [];
-        if (arr.length > 3) lyr[s.id] = arr;
-      }).catch(function(){});
+    function grab(url, pick){
+      return fetch(url, { signal: AbortSignal.timeout(9000) })
+        .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(pick);
+    }
+    grab('https://vexmusic-api.netlify.app/api/lyric?id=' + encodeURIComponent(s.id), function(j){
+      var l = j && j.lrc;
+      return typeof l === 'string' ? l : (l && (l.lyric || l.lrc) || '');
+    }).catch(function(){
+      return grab('https://api.vkeys.cn/v2/music/netease/lyric?id=' + encodeURIComponent(s.id), function(j){
+        var d = j && j.data;
+        return d ? (d.lrc || d.lyric || '') : '';
+      });
+    }).then(function(text){
+      var arr = parse(text);
+      if (arr.length > 3) lyr[s.id] = arr;
+    }).catch(function(){});
   }
   function shuffle(a){
     for (var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), k = a[i]; a[i] = a[j]; a[j] = k; }
@@ -14439,7 +14525,7 @@ try { if (window.VexStore && window.VexStore.attachQueue) window.VexStore.attach
 (function(){
   'use strict';
   var V = window.__VEX__; if (!V) return;
-  var KEY = 'vex.trans.v1', API = 'https://api.vkeys.cn/v2/music/netease/lyric?id=';
+  var KEY = 'vex.trans.v1', API = 'https://vexmusic-api.netlify.app/api/lyric?id=', API_FALLBACK = 'https://api.vkeys.cn/v2/music/netease/lyric?id=';
   var ON = true; try { ON = localStorage.getItem(KEY) !== '0'; } catch(e){}
   var MAP = {}, DONE = {}, PEND = {}, FAIL = {};
 
@@ -14477,9 +14563,22 @@ try { if (window.VexStore && window.VexStore.attachQueue) window.VexStore.attach
     if (!id || DONE[id] || PEND[id]) return;
     if (FAIL[id] && Date.now() - FAIL[id] < 30000) return;
     PEND[id] = 1;
-    fetch(API + encodeURIComponent(id)).then(function(r){ return r.json(); }).then(function(j){
+    function get(url){
+      return fetch(url, { signal: AbortSignal.timeout(9000) }).then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    }
+    function pick(j){
+      if (!j) return '';
+      if (j.trans) return j.trans;
+      var t = j.tlyric;
+      if (t){ var s = typeof t === 'string' ? t : (t.lyric || ''); if (s) return s; }
+      return j.data && j.data.trans ? j.data.trans : '';
+    }
+    get(API + encodeURIComponent(id)).catch(function(){ return get(API_FALLBACK + encodeURIComponent(id)); }).then(function(j){
       delete PEND[id]; delete FAIL[id]; DONE[id] = 1;
-      var tr = j && j.data && j.data.trans;
+      var tr = pick(j);
       if (tr){ var arr = parse(tr); if (arr.length) MAP[id] = arr; }
       document.dispatchEvent(new CustomEvent('vextrans', { detail: { id: id } }));
     }).catch(function(){ delete PEND[id]; FAIL[id] = Date.now(); });
