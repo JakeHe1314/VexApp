@@ -6,6 +6,8 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 
 当前版本：**v0.1.6**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.6)）。
 
+在线下载页（GitHub Pages）：<https://jakehe1314.github.io/VexApp/>，页面源文件在 `docs/index.html`，由 `.github/workflows/pages.yml` 自动部署。
+
 <p align="center">
   <img src="docs/hero.png" alt="VexApp：纸片播放器界面与纯展示的苹果动态岛风格 Vex Island" width="900">
 </p>

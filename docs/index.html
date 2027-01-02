@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vex 音乐 · Windows 桌面版下载</title>
+  <meta name="description" content="Vex 音乐 Windows 桌面版：纸片卡片墙、流光歌词、沉浸歌词、苹果风桌面灵动岛和迷你播放器。免费开源，提供安装版与便携版下载。">
+  <meta name="theme-color" content="#140d09">
+  <link rel="canonical" href="https://jakehe1314.github.io/VexApp/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Vex 音乐 · Windows 桌面版下载">
+  <meta property="og:description" content="把歌，放回桌面。纸片卡片墙、流光歌词、沉浸歌词和桌面灵动岛，免费开源下载。">
+  <meta property="og:url" content="https://jakehe1314.github.io/VexApp/">
+  <meta property="og:image" content="https://jakehe1314.github.io/VexApp/hero.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='17' fill='%23f08a48'/%3E%3Cpath d='M17 18h10l5.2 19.4L37.4 18H47L37.6 46H26.4L17 18z' fill='%23241409'/%3E%3C/svg%3E">
+  <style>
+    /* ===== 基础变量 ===== */
+    :root {
+      --bg: #130d09;
+      --bg-2: #1d130d;
+      --cream: #f6ecdc;
+      --cream-2: #eadbc4;
+      --paper: #f5ead7;
+      --paper-2: #ecdcc5;
+      --ink: #2a1a0f;
+      --text: #f6ecdc;
+      --muted: #c9b59f;
+      --muted-2: #9f8a73;
+      --orange: #f08a48;
+      --orange-2: #ffb371;
+      --orange-deep: #b04412;
+      --line: rgba(255, 236, 213, .13);
+      --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --serif: "Noto Serif SC", "Songti SC", STSong, "SimSun", serif;
+      --maxw: 1180px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflow-x: clip; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    img { max-width: 100%; }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible, button:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--orange);
+      outline-offset: 3px;
+      border-radius: 8px;
+    }
+    .skip {
+      position: absolute; left: -999px; top: 8px; z-index: 100;
+      background: var(--cream); color: var(--ink); padding: 8px 14px; border-radius: 10px; font-weight: 700;
+    }
+    .skip:focus { left: 12px; }
+
+    /* ===== 页面背景：暖色光晕 + 两侧歌词卡片墙 ===== */
+    .page-bg {
+      position: fixed; inset: 0; z-index: -2; overflow: hidden;
+      background:
+        radial-gradient(1100px 760px at 82% 4%, rgba(240, 138, 72, .17), transparent 62%),
+        radial-gradient(900px 680px at 6% 32%, rgba(122, 68, 40, .32), transparent 66%),
+        radial-gradient(760px 560px at 60% 92%, rgba(196, 86, 36, .1), transparent 68%),
+        linear-gradient(180deg, #1c120c 0%, #140d09 46%, #170f0a 100%);
+    }
+    .page-bg::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .055;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    .bg-wall {
+      position: absolute; top: 30px; width: 400px; display: flex; flex-direction: column; gap: 30px;
+      opacity: .6; filter: blur(1.4px) brightness(.66) saturate(.82);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 82%, transparent 100%);
+      mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 82%, transparent 100%);
+      pointer-events: none;
+    }
+    .bg-wall.left { left: -130px; transform: rotate(-7deg); }
+    .bg-wall.right { right: -130px; transform: rotate(7deg); }
+    .bg-wall img {
+      width: 100%; height: auto; display: block; border-radius: 16px;
+      border: 6px solid rgba(246, 236, 220, .82);
+      box-shadow: 0 26px 60px rgba(0, 0, 0, .5);
+    }
+    .bg-wall .w-sm { width: 72%; align-self: flex-end; }
+    .bg-wall.right .w-sm { align-self: flex-start; }
+
+    /* ===== 顶部胶囊导航 ===== */
+    .nav {
+      position: sticky; top: 14px; z-index: 60;
+      width: min(var(--maxw), calc(100% - 28px));
+      margin: 14px auto 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 9px 12px 9px 16px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(25, 17, 12, .74);
+      -webkit-backdrop-filter: blur(16px) saturate(1.2);
+      backdrop-filter: blur(16px) saturate(1.2);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 238, 218, .07);
+    }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 900; letter-spacing: .04em; }
+    .brand-mark {
+      width: 30px; height: 30px; display: grid; place-items: center; flex: 0 0 30px;
+      border-radius: 9px; color: #2a1409; font-size: 18px; font-weight: 900; line-height: 1;
+      background: linear-gradient(160deg, #ffb371, #ef7c3a);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 6px 16px rgba(239, 124, 58, .3);
+    }
+    .brand-name { font-size: 17px; letter-spacing: .12em; }
+    .brand-sub { font-size: 12px; color: var(--muted-2); font-weight: 600; letter-spacing: .1em; margin-left: -2px; }
+    .nav-links { display: flex; align-items: center; gap: 2px; }
+    .nav-links a {
+      padding: 7px 13px; border-radius: 999px; font-size: 13.5px; color: #e2d1bd; font-weight: 600;
+      transition: background .2s ease, color .2s ease;
+      white-space: nowrap;
+    }
+    .nav-links a:hover { background: rgba(246, 236, 220, .08); color: #fff4e5; }
+    .nav-links .nav-gh {
+      margin-left: 6px; border: 1px solid rgba(246, 236, 220, .18); color: var(--cream);
+    }
+    .nav-links .nav-gh:hover { border-color: rgba(240, 138, 72, .55); background: rgba(240, 138, 72, .12); }
+
+    .wrap { width: min(var(--maxw), calc(100% - 48px)); margin: 0 auto; }
+
+    /* ===== 首屏 ===== */
+    .hero {
+      display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
+      gap: 36px; align-items: center;
+      padding: 64px 0 54px;
+    }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-size: 12px; font-weight: 800; letter-spacing: .18em; color: var(--orange-2);
+      text-transform: uppercase;
+    }
+    .eyebrow::before {
+      content: ""; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--orange); box-shadow: 0 0 0 5px rgba(240, 138, 72, .14);
+    }
+    h1 {
+      margin: 18px 0 22px; font-size: clamp(46px, 6vw, 78px); line-height: 1.03;
+      font-weight: 900; letter-spacing: -.035em;
+    }
+    h1 .hl {
+      background: linear-gradient(100deg, #ffbe80 0%, #f08a48 58%, #e46d2f 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .lead { margin: 0 0 28px; max-width: 34em; color: #dbc9b5; font-size: 16.5px; line-height: 1.85; }
+    .lead b { color: #fff1df; font-weight: 700; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 12px;
+      padding: 13px 20px; border-radius: 16px;
+      font-weight: 800; font-size: 15.5px; line-height: 1.2; cursor: pointer;
+      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease, filter .2s ease;
+    }
+    .btn svg { flex: 0 0 auto; }
+    .btn .btn-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+    .btn .btn-sub { font-size: 11px; font-weight: 600; opacity: .72; letter-spacing: .02em; }
+    .btn-primary {
+      color: #2a1408;
+      background: linear-gradient(180deg, #ffa563, #ef7c3a);
+      border: 1px solid rgba(255, 198, 148, .8);
+      box-shadow: 0 16px 34px rgba(239, 124, 58, .3), inset 0 1px 0 rgba(255, 255, 255, .38);
+    }
+    .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.04); box-shadow: 0 20px 40px rgba(239, 124, 58, .38), inset 0 1px 0 rgba(255, 255, 255, .4); }
+    .btn-ghost {
+      color: var(--cream); border: 1px solid rgba(246, 236, 220, .24);
+      background: rgba(246, 236, 220, .055);
+    }
+    .btn-ghost:hover { transform: translateY(-2px); border-color: rgba(246, 236, 220, .42); background: rgba(246, 236, 220, .09); }
+    .meta-line {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+      margin-top: 20px; color: var(--muted-2); font-size: 13px; font-weight: 600;
+    }
+    .meta-line i { width: 3px; height: 3px; border-radius: 50%; background: #6e5c4a; display: inline-block; }
+    .meta-line .ver { color: var(--orange-2); }
+
+    /* ===== 首屏右侧：纸片截图拼贴 ===== */
+    .hero-art {
+      position: relative; width: 100%; max-width: 620px; aspect-ratio: 1.03;
+      justify-self: end; isolation: isolate;
+    }
+    .hero-art::before {
+      content: ""; position: absolute; inset: -12% -6%; z-index: -1; border-radius: 44px;
+      background: url("main.png") center / cover no-repeat;
+      filter: blur(46px) brightness(.68) saturate(1.1); opacity: .42;
+    }
+    .shot {
+      position: absolute; margin: 0;
+      padding: 6px; border-radius: 19px; background: #f6eddc;
+      box-shadow: 0 28px 60px rgba(0, 0, 0, .52), 0 2px 0 rgba(255, 255, 255, .5) inset;
+    }
+    .shot img { display: block; width: 100%; height: auto; border-radius: 13px; }
+    .shot::before {
+      content: ""; position: absolute; top: -12px; left: 50%; width: 82px; height: 22px;
+      margin-left: -41px; z-index: 3; opacity: .93;
+      background: repeating-linear-gradient(90deg, rgba(217, 156, 66, .95) 0 9px, rgba(240, 191, 112, .95) 9px 18px);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .22);
+      transform: rotate(-2.5deg); border-radius: 2px;
+    }
+    .shot-main { right: 4%; top: 14%; width: 78%; transform: rotate(-2.4deg); z-index: 2; }
+    .shot-main::before { width: 96px; margin-left: -48px; }
+    .shot-imm { right: -3%; top: -2%; width: 35%; transform: rotate(5deg); z-index: 1; }
+    .shot-flow { left: -3%; bottom: 0; width: 45%; transform: rotate(-6.5deg); z-index: 3; }
+    .shot-mini { right: 1%; bottom: 3%; width: 38%; transform: rotate(3deg); z-index: 4; }
+    .shot-mini::before { width: 58px; margin-left: -29px; top: -11px; height: 18px; }
+    .hero-sticker {
+      position: absolute; left: 1%; top: 1%; z-index: 5; transform: rotate(-7deg);
+      padding: 9px 13px 8px; border-radius: 12px; color: var(--ink);
+      background: linear-gradient(180deg, #fbf3e5, #ecdcbf);
+      border: 1px solid rgba(255, 255, 255, .6);
+      box-shadow: 0 14px 28px rgba(0, 0, 0, .36);
+      font-weight: 900; line-height: 1.15;
+    }
+    .hero-sticker strong { display: block; font-size: 16px; letter-spacing: -.01em; }
+    .hero-sticker span { display: block; font-size: 10px; color: #8a6d51; letter-spacing: .08em; margin-top: 2px; font-weight: 700; }
+    .hero-sticker::before {
+      content: ""; position: absolute; top: -8px; left: 14px; width: 46px; height: 16px;
+      background: rgba(224, 164, 74, .88); transform: rotate(-4deg); border-radius: 2px;
+    }
+
+    /* ===== 跑马灯纸胶带 ===== */
+    .ribbon-wrap { overflow: hidden; padding: 12px 0 6px; margin-top: 4px; }
+    .ribbon {
+      position: relative; width: 104%; margin-left: -2%; padding: 11px 0; overflow: hidden;
+      background: linear-gradient(90deg, rgba(240, 138, 72, .13), rgba(240, 138, 72, .05) 45%, rgba(240, 138, 72, .13));
+      border-top: 1px solid rgba(240, 138, 72, .26); border-bottom: 1px solid rgba(240, 138, 72, .26);
+      transform: rotate(-.55deg);
+    }
+    .ribbon-track { display: flex; width: max-content; animation: ribbon-scroll 38s linear infinite; }
+    .ribbon-group { display: flex; align-items: center; flex: 0 0 auto; }
+    .ribbon-group span {
+      display: inline-flex; align-items: center; gap: 26px; padding: 0 26px;
+      white-space: nowrap; font-size: 13px; font-weight: 800; letter-spacing: .13em; color: #f1d7bd;
+    }
+    .ribbon-group span::after { content: "✦"; color: var(--orange); font-size: 10px; letter-spacing: 0; }
+    @keyframes ribbon-scroll { to { transform: translateX(-50%); } }
+
+    /* ===== 通用区块 ===== */
+    .section { padding: 84px 0 0; }
+    .sec-head { max-width: 760px; margin-bottom: 32px; }
+    .sec-head.center { margin-left: auto; margin-right: auto; text-align: center; }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 800;
+      letter-spacing: .18em; color: var(--orange); text-transform: uppercase;
+    }
+    .kicker::before { content: ""; width: 22px; height: 1px; background: var(--orange); opacity: .7; }
+    .sec-head.center .kicker::after { content: ""; width: 22px; height: 1px; background: var(--orange); opacity: .7; }
+    h2 {
+      margin: 12px 0 14px; font-size: clamp(30px, 4vw, 46px); line-height: 1.16;
+      font-weight: 900; letter-spacing: -.025em;
+    }
+    .sec-head p { margin: 0; color: #cbb8a2; font-size: 15.5px; line-height: 1.85; }
+    .sec-head p b { color: var(--orange-2); }
+
+    /* ===== 功能 Bento ===== */
+    .bento { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+    .card {
+      position: relative; display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 24px; border: 1px solid rgba(255, 236, 213, .12);
+      background: linear-gradient(180deg, rgba(46, 31, 21, .86), rgba(26, 17, 12, .92));
+      box-shadow: 0 24px 56px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 238, 218, .05);
+      transition: transform .35s ease, border-color .35s ease, box-shadow .35s ease;
+    }
+    .card:hover { transform: translateY(-4px); border-color: rgba(240, 138, 72, .36); box-shadow: 0 30px 64px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 238, 218, .07); }
+    .card.span-7 { grid-column: span 7; }
+    .card.span-5 { grid-column: span 5; }
+    .card .media { position: relative; overflow: hidden; aspect-ratio: 16 / 9.4; background: #0f0a07; flex: 0 0 auto; }
+    .card .media img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .7s ease; }
+    .card:hover .media img { transform: scale(1.025); }
+    .card .media .top-fade { position: absolute; inset: auto 0 0 0; height: 34%; background: linear-gradient(180deg, transparent, rgba(25, 16, 11, .72)); pointer-events: none; }
+    .card .media .shot-tag {
+      position: absolute; left: 14px; bottom: 12px; z-index: 2; padding: 4px 10px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; color: #ffe6cd; background: rgba(24, 15, 10, .62);
+      border: 1px solid rgba(255, 226, 196, .16); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    }
+    .card .body { padding: 20px 22px 24px; }
+    .card h3 { margin: 0 0 8px; font-size: 20px; font-weight: 800; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .card h3 .num {
+      font-size: 11px; font-weight: 800; letter-spacing: .12em; color: var(--orange-2);
+      padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(240, 138, 72, .36); background: rgba(240, 138, 72, .09);
+    }
+    .card p { margin: 0; color: #c8b49e; font-size: 14.5px; line-height: 1.78; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+    .mini-pill {
+      font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+      color: #decab3; border: 1px solid rgba(246, 236, 220, .14); background: rgba(246, 236, 220, .04);
+    }
+    .media.island-media {
+      background: linear-gradient(180deg, #f7f0e4, #eadbc3);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 0;
+    }
+    .media.island-media img { width: 72%; height: auto; object-fit: contain; mix-blend-mode: multiply; transition: transform .7s ease; }
+    .media.island-media img:last-child { width: 68%; align-self: flex-start; margin-left: 8%; }
+    .card:hover .media.island-media img { transform: scale(1.02); }
+
+    /* 更多细节三卡 */
+    .more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+    .mini-card {
+      border-radius: 22px; overflow: hidden; border: 1px solid rgba(255, 236, 213, .11);
+      background: linear-gradient(180deg, rgba(40, 27, 18, .82), rgba(24, 16, 11, .9));
+      box-shadow: 0 20px 46px rgba(0, 0, 0, .26); display: flex; flex-direction: column;
+      transition: transform .3s ease, border-color .3s ease;
+    }
+    .mini-card:hover { transform: translateY(-3px); border-color: rgba(240, 138, 72, .3); }
+    .mini-card .mini-media { aspect-ratio: 16 / 9.2; overflow: hidden; background: #0f0a07; position: relative; }
+    .mini-card .mini-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mini-card .mini-media.contain { background: radial-gradient(120% 120% at 50% 40%, #3a2518 0%, #1b110b 78%); display: grid; place-items: center; padding: 18px; }
+    .mini-card .mini-media.contain img { width: 88%; height: auto; object-fit: contain; border-radius: 10px; box-shadow: 0 14px 30px rgba(0, 0, 0, .45); }
+    .mini-card .mini-body { padding: 18px 20px 21px; }
+    .mini-card h3 { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+    .mini-card p { margin: 0; color: #c4b09a; font-size: 13.5px; line-height: 1.75; }
+
+    /* ===== 下载票根 ===== */
+    .download { padding-bottom: 8px; }
+    .ticket {
+      position: relative; color: var(--ink); border-radius: 28px;
+      padding: 38px 40px 22px;
+      background-color: #f5ead8;
+      background-image:
+        radial-gradient(rgba(120, 82, 46, .07) 1px, transparent 1.3px),
+        linear-gradient(180deg, #f9f0e1 0%, #f0e1c9 100%);
+      background-size: 4px 4px, 100% 100%;
+      border: 1px solid rgba(255, 255, 255, .65);
+      box-shadow: 0 36px 90px rgba(0, 0, 0, .5), 0 2px 0 rgba(255, 255, 255, .55) inset;
+    }
+    .ticket > .tape {
+      position: absolute; top: -12px; width: 110px; height: 26px; opacity: .94;
+      background: repeating-linear-gradient(90deg, rgba(214, 152, 62, .95) 0 10px, rgba(240, 191, 112, .95) 10px 20px);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, .22); border-radius: 2px;
+    }
+    .ticket > .tape.tl { left: 40px; transform: rotate(-3deg); }
+    .ticket > .tape.tr { right: 40px; transform: rotate(2.5deg); }
+    .dl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 34px; align-items: stretch; }
+    .dl-divider { background: repeating-linear-gradient(180deg, rgba(74, 48, 25, .28) 0 7px, transparent 7px 14px); }
+    .dl-col { display: flex; flex-direction: column; min-width: 0; }
+    .dl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .dl-head h3 { margin: 0; font-size: 27px; font-weight: 900; letter-spacing: -.02em; }
+    .dl-badge {
+      font-size: 11.5px; font-weight: 800; letter-spacing: .08em; padding: 4px 10px; border-radius: 999px;
+      color: #fff3e4; background: linear-gradient(180deg, #d5652b, #b44715);
+      box-shadow: 0 4px 10px rgba(180, 71, 21, .25);
+    }
+    .dl-badge.alt { color: #5a3a22; background: rgba(120, 82, 46, .1); border: 1px solid rgba(120, 82, 46, .28); box-shadow: none; }
+    .dl-col > p { margin: 0 0 14px; color: #5c432f; font-size: 14.5px; line-height: 1.8; }
+    .ticks { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; }
+    .ticks li { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #4b3523; }
+    .ticks li::before {
+      content: ""; width: 14px; height: 14px; border-radius: 50%; flex: 0 0 14px;
+      background: #c45a22 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.4l2.5 2.5L12 5.2' fill='none' stroke='%23fff3e4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat;
+    }
+    .dl-btn {
+      margin-top: auto; justify-content: space-between; padding: 15px 20px; border-radius: 16px; font-size: 16px;
+      border: 1px solid transparent;
+    }
+    .dl-btn .btn-stack { flex-direction: row; align-items: baseline; gap: 8px; }
+    .dl-btn .btn-sub { font-size: 12px; }
+    .dl-btn.install {
+      color: #ffe9d2; background: linear-gradient(180deg, #3a2416, #1f120a);
+      border-color: rgba(255, 194, 140, .26);
+      box-shadow: 0 16px 30px rgba(31, 18, 10, .28), inset 0 1px 0 rgba(255, 255, 255, .14);
+    }
+    .dl-btn.install:hover { transform: translateY(-2px); filter: brightness(1.12); }
+    .dl-btn.portable {
+      color: #35200f; background: rgba(255, 252, 246, .55);
+      border-color: rgba(70, 45, 24, .34);
+    }
+    .dl-btn.portable:hover { transform: translateY(-2px); background: rgba(255, 252, 246, .9); border-color: rgba(70, 45, 24, .55); }
+    .fname {
+      display: block; margin-top: 10px; text-align: center; font-size: 11.5px; color: #7b624b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .01em;
+      overflow-wrap: anywhere;
+    }
+    .ticket-foot {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px;
+      margin-top: 26px; padding-top: 18px; border-top: 1px dashed rgba(74, 48, 25, .3);
+      font-size: 13px; color: #6b523c; font-weight: 600;
+    }
+    .ticket-foot a { color: #8f3f15; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(143, 63, 21, .4); }
+    .ticket-foot a:hover { text-decoration-color: currentColor; }
+    .ticket-foot .dotsep { color: rgba(107, 82, 60, .45); }
+
+    .smart-note {
+      display: flex; align-items: flex-start; gap: 13px; margin-top: 18px; padding: 15px 18px;
+      border-radius: 18px; border: 1px solid rgba(240, 138, 72, .24); background: rgba(240, 138, 72, .065);
+    }
+    .smart-note .shield {
+      flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px;
+      color: #2a1408; font-weight: 900; font-size: 14px; background: linear-gradient(160deg, #ffb371, #ef7c3a);
+    }
+    .smart-note p { margin: 0; color: #c9b59f; font-size: 13.5px; line-height: 1.75; }
+    .smart-note b { color: #f4dfc7; }
+    .smart-note a { color: var(--orange-2); text-decoration: underline; text-underline-offset: 3px; }
+
+    /* ===== 常见问题 ===== */
+    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .faq {
+      padding: 22px 24px; border-radius: 20px; border: 1px solid rgba(255, 236, 213, .1);
+      background: linear-gradient(180deg, rgba(40, 27, 18, .72), rgba(24, 16, 11, .82));
+    }
+    .faq h3 { margin: 0 0 8px; font-size: 16.5px; font-weight: 800; display: flex; align-items: center; gap: 9px; }
+    .faq h3::before { content: "?"; display: grid; place-items: center; width: 21px; height: 21px; flex: 0 0 21px; border-radius: 7px; font-size: 12px; font-weight: 900; color: var(--orange-2); background: rgba(240, 138, 72, .13); border: 1px solid rgba(240, 138, 72, .28); }
+    .faq p { margin: 0; color: #c2ad97; font-size: 14px; line-height: 1.8; }
+    .faq a { color: var(--orange-2); text-decoration: underline; text-underline-offset: 3px; }
+
+    /* ===== 页脚 ===== */
+    .footer { margin-top: 88px; border-top: 1px solid rgba(255, 236, 213, .1); background: rgba(10, 7, 5, .45); }
+    .foot-inner { width: min(var(--maxw), calc(100% - 48px)); margin: 0 auto; padding: 40px 0 24px; display: flex; justify-content: space-between; gap: 30px; flex-wrap: wrap; }
+    .foot-brand p { margin: 12px 0 0; color: #a58f79; font-size: 13.5px; line-height: 1.8; }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; padding-top: 4px; }
+    .foot-links a { color: #d3bfa9; font-size: 13.5px; font-weight: 600; }
+    .foot-links a:hover { color: var(--orange-2); }
+    .foot-bottom {
+      width: min(var(--maxw), calc(100% - 48px)); margin: 0 auto; padding: 16px 0 28px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px;
+      border-top: 1px solid rgba(255, 236, 213, .08); color: #8b7762; font-size: 12px;
+    }
+
+    /* ===== 响应式 ===== */
+    @media (max-width: 1250px) { .bg-wall { display: none; } }
+    @media (max-width: 1020px) {
+      .hero { grid-template-columns: 1fr; gap: 46px; padding-top: 52px; }
+      .hero-art { justify-self: center; max-width: 560px; }
+      .lead { max-width: 44em; }
+      .more-grid { grid-template-columns: 1fr 1fr; }
+      .more-grid .mini-card:last-child { grid-column: span 2; }
+    }
+    @media (max-width: 860px) {
+      .wrap { width: calc(100% - 36px); }
+      .nav { padding-left: 12px; }
+      .nav-links a:not(.nav-gh):not(.nav-dl) { display: none; }
+      .section { padding-top: 66px; }
+      .bento { gap: 14px; }
+      .card.span-7, .card.span-5 { grid-column: span 12; }
+      .dl-grid { grid-template-columns: 1fr; gap: 24px; }
+      .dl-divider { height: 1px; background: repeating-linear-gradient(90deg, rgba(74, 48, 25, .28) 0 7px, transparent 7px 14px); }
+      .ticket { padding: 32px 24px 20px; }
+      .ticket > .tape.tl { left: 20px; } .ticket > .tape.tr { right: 20px; }
+      .faq-grid { grid-template-columns: 1fr; }
+      .foot-inner { width: calc(100% - 36px); } .foot-bottom { width: calc(100% - 36px); }
+    }
+    @media (max-width: 620px) {
+      .nav { top: 8px; margin-top: 8px; }
+      .brand-sub { display: none; }
+      .nav-links a { padding: 7px 10px; font-size: 12.5px; }
+      .hero { padding: 42px 0 40px; gap: 38px; }
+      h1 { margin-top: 14px; }
+      .lead { font-size: 15.5px; }
+      .cta-row .btn { flex: 1 1 100%; justify-content: center; }
+      .hero-sticker strong { font-size: 14px; }
+      .more-grid { grid-template-columns: 1fr; }
+      .more-grid .mini-card:last-child { grid-column: auto; }
+      .sec-head p { font-size: 14.5px; }
+      .ticket { border-radius: 22px; padding-left: 18px; padding-right: 18px; }
+      .dl-head h3 { font-size: 24px; }
+      .smart-note { padding: 13px 14px; }
+      .faq { padding: 18px 18px; }
+      .ribbon-group span { font-size: 12px; padding: 0 18px; gap: 18px; }
+      .footer { margin-top: 64px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .ribbon-track { animation: none; }
+      *, *::before, *::after { transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#main">跳到主要内容</a>
+
+  <!-- ===== 背景：暖色光晕 + 两侧歌词卡片墙 ===== -->
+  <div class="page-bg" aria-hidden="true">
+    <div class="bg-wall left">
+      <img src="flow-lyrics.png" alt="">
+      <img class="w-sm" src="imm-lyrics.png" alt="">
+      <img src="main.png" alt="">
+      <img class="w-sm" src="desktop-settings.png" alt="">
+    </div>
+    <div class="bg-wall right">
+      <img class="w-sm" src="imm-lyrics.png" alt="">
+      <img src="island-overview.png" alt="">
+      <img class="w-sm" src="flow-lyrics.png" alt="">
+      <img src="main.png" alt="">
+    </div>
+  </div>
+
+  <!-- ===== 顶部导航 ===== -->
+  <header class="nav">
+    <a class="brand" href="#top" aria-label="Vex 音乐，回到顶部">
+      <span class="brand-mark" aria-hidden="true">V</span>
+      <span class="brand-name">VEX</span>
+      <span class="brand-sub">音乐 · WINDOWS</span>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#features">功能</a>
+      <a href="#download" class="nav-dl">下载</a>
+      <a href="#faq">常见问题</a>
+      <a class="nav-gh" href="https://github.com/JakeHe1314/VexApp" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ===== 首屏 ===== -->
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <span class="eyebrow">Vex Music · Windows 桌面版</span>
+        <h1 id="hero-title">把歌，放回<br><span class="hl">桌面</span>。</h1>
+        <p class="lead">一个长在 Windows 桌面上的音乐播放器：<b>纸片卡片墙</b>摆满每一首歌，<b>流光歌词</b>和<b>沉浸歌词</b>轮流当主角，屏幕顶部还悬着一枚苹果风的 <b>Vex 灵动岛</b>。免费、开源、没有广告。</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" data-setup-link href="https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/VexApp-Setup-0.1.6.exe">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4.5 19.5h15" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="btn-stack"><span>下载安装版</span><span class="btn-sub">推荐 · 自动更新 · 约 80 MB</span></span>
+          </a>
+          <a class="btn btn-ghost" data-portable-link href="https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/VexApp-0.1.6-portable.exe">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4.5 19.5h15" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="btn-stack"><span>下载便携版</span><span class="btn-sub">免安装 · 双击即用</span></span>
+          </a>
+        </div>
+        <div class="meta-line">
+          <span>Windows 10 / 11 x64</span><i aria-hidden="true"></i>
+          <span>免费开源</span><i aria-hidden="true"></i>
+          <span class="ver">当前版本 <span data-version>v0.1.6</span></span>
+        </div>
+      </div>
+
+      <div class="hero-art" aria-label="Vex 音乐界面预览：纸片卡片墙、流光歌词、沉浸歌词与迷你播放器">
+        <div class="hero-sticker" aria-hidden="true"><strong data-version>v0.1.6</strong><span>WINDOWS 桌面版</span></div>
+        <figure class="shot shot-imm"><img src="imm-lyrics.png" alt="沉浸歌词：拍立得封面和滚动歌词" width="1360" height="860"></figure>
+        <figure class="shot shot-main"><img src="main.png" alt="Vex 音乐主界面：摆满纸片歌曲卡片的卡片墙" width="1360" height="860"></figure>
+        <figure class="shot shot-flow"><img src="flow-lyrics.png" alt="流光歌词：逐字高亮的歌词舞台" width="1360" height="860"></figure>
+        <figure class="shot shot-mini"><img src="mini-player.png" alt="迷你播放器小窗" width="404" height="132"></figure>
+      </div>
+    </section>
+
+    <!-- ===== 纸胶带跑马灯 ===== -->
+    <div class="ribbon-wrap" aria-hidden="true">
+    <div class="ribbon">
+      <div class="ribbon-track">
+        <div class="ribbon-group">
+          <span>纯展示灵动岛</span><span>纸片卡片墙</span><span>流光歌词</span><span>沉浸歌词</span><span>迷你播放器</span><span>纸片 / 玻璃双主题</span><span>托盘与媒体键</span><span>安装版自动更新</span>
+        </div>
+        <div class="ribbon-group">
+          <span>纯展示灵动岛</span><span>纸片卡片墙</span><span>流光歌词</span><span>沉浸歌词</span><span>迷你播放器</span><span>纸片 / 玻璃双主题</span><span>托盘与媒体键</span><span>安装版自动更新</span>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <!-- ===== 功能 Bento ===== -->
+    <section class="section wrap" id="features" aria-labelledby="features-title">
+      <div class="sec-head">
+        <span class="kicker">Features · 一眼看到的样子</span>
+        <h2 id="features-title">好看的皮囊，<br>也都真的能用。</h2>
+        <p>不是套壳网页，也不是只有一张皮。Vex 把播放器最常用的几种样子都做全了，装好就能用。</p>
+      </div>
+
+      <div class="bento">
+        <article class="card span-7">
+          <div class="media">
+            <img src="main.png" alt="纸片卡片墙：每首歌是一张带胶带的纸片卡" width="1360" height="860">
+            <div class="top-fade"></div><span class="shot-tag">纸片主题 · 卡片墙</span>
+          </div>
+          <div class="body">
+            <h3><span class="num">01</span>纸片卡片墙</h3>
+            <p>每一首歌都是自己的纸片卡：封面上压着胶带，下面写着歌名、歌手和一句歌词引文。纸片、玻璃两套主题一键切换；控制台随手一收，整面墙就是桌面壁纸。</p>
+            <div class="pill-row"><span class="mini-pill">纸片 / 玻璃主题</span><span class="mini-pill">歌词引文</span><span class="mini-pill">曲库抽屉</span><span class="mini-pill">搜索加歌</span></div>
+          </div>
+        </article>
+
+        <article class="card span-5">
+          <div class="media">
+            <img src="flow-lyrics.png" alt="流光歌词：深色舞台上逐字高亮的歌词" width="1360" height="860">
+            <div class="top-fade"></div><span class="shot-tag">流光模式</span>
+          </div>
+          <div class="body">
+            <h3><span class="num">02</span>流光歌词</h3>
+            <p>整句歌词像光一样流过屏幕，当前字跟着节奏点亮，上一句、下一句轻轻退后。支持滚动、聚焦、翻译和自定义歌词；遇到纯音乐，就安静地显示「纯音乐 · 请欣赏」。</p>
+            <div class="pill-row"><span class="mini-pill">逐字高亮</span><span class="mini-pill">滚动 / 聚焦</span><span class="mini-pill">翻译</span></div>
+          </div>
+        </article>
+
+        <article class="card span-5">
+          <div class="media">
+            <img src="imm-lyrics.png" alt="沉浸歌词：拍立得风格封面和右侧滚动歌词卡片" width="1360" height="860">
+            <div class="top-fade"></div><span class="shot-tag">沉浸模式</span>
+          </div>
+          <div class="body">
+            <h3><span class="num">03</span>沉浸歌词</h3>
+            <p>左边是带白边的拍立得封面，右边是暖暖的滚动歌词卡。大字歌词、追踪、翻译、字号都能单独调，切歌不用退出，歌词会自己跟上。</p>
+            <div class="pill-row"><span class="mini-pill">拍立得封面</span><span class="mini-pill">滚动歌词</span><span class="mini-pill">大字歌词</span></div>
+          </div>
+        </article>
+
+        <article class="card span-7">
+          <div class="media island-media">
+            <img src="island-expanded.png" alt="Vex 灵动岛动态岛皮肤展开态：封面、歌名、当前歌词和进度条" width="560" height="196">
+            <img src="island-paper.png" alt="Vex 灵动岛纸片皮肤展开态" width="560" height="196">
+          </div>
+          <div class="body">
+            <h3><span class="num">04</span>Vex Island 桌面灵动岛</h3>
+            <p>屏幕顶部居中的一枚纯展示胶囊：收起时只有封面、歌名和四根波形柱，鼠标移上去弹簧展开当前歌词和进度条。动态岛、玻璃、纸片三种皮肤可选，按住封面还能把它拖到喜欢的位置。</p>
+            <div class="pill-row"><span class="mini-pill">纯展示无按钮</span><span class="mini-pill">悬停弹簧展开</span><span class="mini-pill">三种皮肤</span><span class="mini-pill">多屏适配</span></div>
+          </div>
+        </article>
+      </div>
+
+      <div class="more-grid">
+        <article class="mini-card">
+          <div class="mini-media"><img src="desktop-settings.png" alt="Vex 桌面设置面板：灵动岛开关、主题、透明度和显示屏选项" width="1360" height="860"></div>
+          <div class="mini-body">
+            <h3>桌面设置面板</h3>
+            <p>灵动岛开关、临时展开时长、主题、透明度、显示屏幕和全屏隐藏都在这调，改完自动保存。</p>
+          </div>
+        </article>
+        <article class="mini-card">
+          <div class="mini-media contain"><img src="mini-player.png" alt="Vex 迷你播放器小窗" width="404" height="132"></div>
+          <div class="mini-body">
+            <h3>迷你播放器</h3>
+            <p>404×132 悬浮小窗，封面、进度和切歌都在，适合挂在桌面角落，随手就能点一下。</p>
+          </div>
+        </article>
+        <article class="mini-card">
+          <div class="mini-media"><img src="island-tools-paper.png" alt="v0.1.6 重做的灵动岛开关与灵动岛设置按钮特写" width="525" height="280"></div>
+          <div class="mini-body">
+            <h3>更多小细节</h3>
+            <p>底部工具栏的灵动岛开关和设置按钮在 v0.1.6 换成了更清楚的细线胶囊图标；还有系统托盘、媒体键、任务栏缩略图按钮和开机自启。</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== 下载区 ===== -->
+    <section class="section wrap download" id="download" aria-labelledby="download-title">
+      <div class="sec-head center">
+        <span class="kicker">Download · 免费下载</span>
+        <h2 id="download-title">选个版本，下完就能听。</h2>
+        <p>当前版本 <b data-version>v0.1.6</b> · 适用于 Windows 10 / 11 x64 · 安装包约 80 MB</p>
+      </div>
+
+      <div class="ticket">
+        <span class="tape tl" aria-hidden="true"></span><span class="tape tr" aria-hidden="true"></span>
+        <div class="dl-grid">
+          <div class="dl-col">
+            <div class="dl-head"><span class="dl-badge">推荐</span><h3>安装版</h3></div>
+            <p>像普通软件一样安装，可以创建桌面快捷方式和开始菜单。装好以后启动会自动检查新版，下载完成后在托盘菜单里点一下就能重启更新。</p>
+            <ul class="ticks">
+              <li>自动更新</li><li>桌面快捷方式 / 开始菜单</li><li>开机自启可选</li>
+            </ul>
+            <a class="btn dl-btn install" data-setup-link href="https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/VexApp-Setup-0.1.6.exe">
+              <span class="btn-stack"><span>下载安装版</span><span class="btn-sub">exe · 约 80 MB</span></span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4.5 19.5h15" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <code class="fname" data-setup-file>VexApp-Setup-0.1.6.exe</code>
+          </div>
+
+          <div class="dl-divider" aria-hidden="true"></div>
+
+          <div class="dl-col">
+            <div class="dl-head"><span class="dl-badge alt">免安装</span><h3>便携版</h3></div>
+            <p>单个 exe，双击就能用，不写安装目录，适合放进 U 盘或者临时体验。便携版不参与自动更新，想升级时回到这里下载新版覆盖就行。</p>
+            <ul class="ticks">
+              <li>免安装单文件</li><li>双击直接运行</li><li>手动更新</li>
+            </ul>
+            <a class="btn dl-btn portable" data-portable-link href="https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/VexApp-0.1.6-portable.exe">
+              <span class="btn-stack"><span>下载便携版</span><span class="btn-sub">exe · 约 80 MB</span></span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4.5 19.5h15" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <code class="fname" data-portable-file>VexApp-0.1.6-portable.exe</code>
+          </div>
+        </div>
+
+        <div class="ticket-foot">
+          <span>系统要求：Windows 10 / 11 x64</span><span class="dotsep">·</span>
+          <a data-sha-link href="https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256 校验值 ↗</a><span class="dotsep">·</span>
+          <a href="https://github.com/JakeHe1314/VexApp/releases" target="_blank" rel="noopener">全部版本与更新日志 ↗</a>
+        </div>
+      </div>
+
+      <div class="smart-note">
+        <span class="shield" aria-hidden="true">!</span>
+        <p><b>第一次打开提示「Windows 已保护你的电脑」？</b>这是安装包没有购买商业代码签名证书的正常提示，不是病毒也不是下载坏了。点「更多信息」→「仍要运行」就能安装；不放心可以先对一下 <a href="https://github.com/JakeHe1314/VexApp/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>。</p>
+      </div>
+    </section>
+
+    <!-- ===== 常见问题 ===== -->
+    <section class="section wrap" id="faq" aria-labelledby="faq-title">
+      <div class="sec-head">
+        <span class="kicker">FAQ · 常见问题</span>
+        <h2 id="faq-title">下之前可能会问的。</h2>
+      </div>
+      <div class="faq-grid">
+        <article class="faq">
+          <h3>安装版和便携版怎么选？</h3>
+          <p>想省心、希望自动更新，选安装版；只是临时体验，或者想把播放器放进 U 盘带走，选便携版。两个版本功能一样，只是便携版不会自动更新，要自己下新版覆盖。</p>
+        </article>
+        <article class="faq">
+          <h3>为什么 Windows 会拦我？</h3>
+          <p>因为安装包没有购买数字签名证书，SmartScreen 会显示「未知发布者」。点「更多信息」→「仍要运行」即可；也可以用 Release 里的 SHA256SUMS.txt 核对文件哈希。</p>
+        </article>
+        <article class="faq">
+          <h3>支持哪些系统？要付费吗？</h3>
+          <p>目前只提供 Windows 10 / 11 x64 版本。软件免费开源，没有广告和付费项；在线封面和部分歌词需要联网获取。</p>
+        </article>
+        <article class="faq">
+          <h3>以后怎么更新？</h3>
+          <p>安装版启动后会自动检查新版，下载完成后在托盘菜单点「重启安装更新」；便携版需要回到本页或 Releases 页面重新下载新版，覆盖旧 exe 即可。</p>
+        </article>
+        <article class="faq">
+          <h3>旧版本需要卸载重装吗？</h3>
+          <p>不用。v0.1.5 及更早的安装版会自动检测到新版本，也可以直接下载新版安装包覆盖安装；便携版直接把旧文件换成新 exe 即可。</p>
+        </article>
+        <article class="faq">
+          <h3>源码和问题反馈在哪？</h3>
+          <p>代码、Release 和更新日志都在 <a href="https://github.com/JakeHe1314/VexApp" target="_blank" rel="noopener">GitHub 仓库</a>；遇到问题可以去 <a href="https://github.com/JakeHe1314/VexApp/issues" target="_blank" rel="noopener">Issues</a> 提，旧版本的安装包也一直保留在 Releases 里。</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== 页脚 ===== -->
+  <footer class="footer">
+    <div class="foot-inner">
+      <div class="foot-brand">
+        <a class="brand" href="#top" aria-label="Vex 音乐，回到顶部">
+          <span class="brand-mark" aria-hidden="true">V</span>
+          <span class="brand-name">VEX</span>
+          <span class="brand-sub">音乐 · WINDOWS</span>
+        </a>
+        <p>把歌，放回桌面。<br>Vex 音乐 Windows 桌面版 · 个人开源项目</p>
+      </div>
+      <div class="foot-links">
+        <a href="#features">功能预览</a>
+        <a href="#download">下载安装</a>
+        <a href="#faq">常见问题</a>
+        <a href="https://github.com/JakeHe1314/VexApp" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
+        <a href="https://github.com/JakeHe1314/VexApp/releases" target="_blank" rel="noopener">Release 记录 ↗</a>
+        <a href="https://github.com/JakeHe1314/VexApp/issues" target="_blank" rel="noopener">问题反馈 ↗</a>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2027 Vex · 免费开源</span>
+      <span>歌曲、封面与歌词版权归原权利人所有；本软件不提供音乐内容。</span>
+    </div>
+  </footer>
+
+  <script>
+    /* ===== 下载区：优先展示最新 Release，失败或离线时回退到页面内置的 v0.1.6 链接 ===== */
+    (function () {
+      var REPO = 'JakeHe1314/VexApp';
+      var PINNED = '0.1.6';
+      function $(sel) { return document.querySelector(sel); }
+      function $all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+      function compare(a, b) {
+        var pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+        for (var i = 0; i < 3; i++) {
+          var x = pa[i] || 0, y = pb[i] || 0;
+          if (x !== y) return x > y ? 1 : -1;
+        }
+        return 0;
+      }
+      function setLink(sel, url) { if (!url) return; $all(sel).forEach(function (el) { el.href = url; }); }
+      function apply(version, assets) {
+        var setup = assets.filter(function (a) { return /^VexApp-Setup-\d+(\.\d+)+\.exe$/i.test(a.name); })[0];
+        var portable = assets.filter(function (a) { return /^VexApp-\d+(\.\d+)+-portable\.exe$/i.test(a.name); })[0];
+        var sums = assets.filter(function (a) { return a.name === 'SHA256SUMS.txt'; })[0];
+        if (!setup || !portable) return;
+        $all('[data-version]').forEach(function (el) { el.textContent = 'v' + version; });
+        setLink('[data-setup-link]', setup.browser_download_url);
+        setLink('[data-portable-link]', portable.browser_download_url);
+        if (sums) setLink('[data-sha-link]', sums.browser_download_url);
+        if ($('[data-setup-file]')) $('[data-setup-file]').textContent = setup.name;
+        if ($('[data-portable-file]')) $('[data-portable-file]').textContent = portable.name;
+      }
+      function refresh() {
+        if (location.protocol === 'file:') return;
+        if (!('fetch' in window) || !('AbortController' in window)) return;
+        var ctl = new AbortController();
+        var timer = setTimeout(function () { ctl.abort(); }, 4500);
+        fetch('https://api.github.com/repos/' + REPO + '/releases/latest', {
+          signal: ctl.signal,
+          headers: { Accept: 'application/vnd.github+json' }
+        }).then(function (res) {
+          clearTimeout(timer);
+          if (!res.ok) return null;
+          return res.json();
+        }).then(function (data) {
+          if (!data) return;
+          var version = String(data.tag_name || '').replace(/^v/i, '');
+          if (!/^\d+(\.\d+){1,2}$/.test(version)) return;
+          if (compare(version, PINNED) <= 0) return;
+          if (!Array.isArray(data.assets)) return;
+          apply(version, data.assets);
+        }).catch(function () { clearTimeout(timer); });
+      }
+      refresh();
+    })();
+  </script>
+</body>
+</html>
