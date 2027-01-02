@@ -4,7 +4,7 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 
 网页本体来自 [Vex-Music](https://github.com/JakeHe1314/Vex-Music) 的 2027 新年特别版，纸片主题、玻璃万花筒开场、沉浸歌词、曲库抽屉、收藏和本地存储都原样保留。VexApp 只通过网页自己的 `window.__VEX__` 和 `VexStore` 接口读取状态、发送播放命令，不重写网页播放器。
 
-当前版本：**v0.1.7**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.7)）。
+当前版本：**v0.1.8**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.8)）。
 
 在线下载页（GitHub Pages）：<https://jakehe1314.github.io/VexApp/>，页面源文件在 `docs/index.html`，由 `.github/workflows/pages.yml` 自动部署。
 
@@ -16,9 +16,9 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 
 ## 下载安装
 
-- [VexApp v0.1.7 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.7/VexApp-Setup-0.1.7.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
-- [VexApp v0.1.7 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.7/VexApp-0.1.7-portable.exe)：免安装，双击就能用，不参与自动更新
-- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.7/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
+- [VexApp v0.1.8 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.8/VexApp-Setup-0.1.8.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
+- [VexApp v0.1.8 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.8/VexApp-0.1.8-portable.exe)：免安装，双击就能用，不参与自动更新
+- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.8/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
 - [全部 Releases](https://github.com/JakeHe1314/VexApp/releases)
 
 适用于 Windows 10 / 11 x64。
@@ -43,18 +43,28 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 Release 页面附带 `SHA256SUMS.txt`。下载后在 PowerShell 里核对：
 
 ```powershell
-Get-FileHash .\VexApp-Setup-0.1.7.exe -Algorithm SHA256
+Get-FileHash .\VexApp-Setup-0.1.8.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.7-portable.exe` 即可。
+两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.8-portable.exe` 即可。
 
 ### 从旧版本升级
 
-- **v0.1.6 及更早的安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.7 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.7」。如果自动更新网络太慢，也可以直接下载 v0.1.7 安装包覆盖安装。
-- **v0.1.6 及更早的便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.7-portable.exe` 覆盖旧文件即可。
-- **更早版本（v0.1.2 / v0.1.3 / v0.1.4）**：同样建议直接下载 v0.1.7 安装版覆盖安装；0.1.2 的旧琥珀色控制条已经被纯展示动态岛替代。
+- **v0.1.7 及更早的安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.8 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.8」。如果自动更新网络太慢或失败，直接下载 v0.1.8 安装包覆盖安装即可；升级到 v0.1.8 后，后续更新会自动重试并带备用源。
+- **v0.1.7 及更早的便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.8-portable.exe` 覆盖旧文件即可。
+- **更早版本（v0.1.2 / v0.1.3 / v0.1.4）**：同样建议直接下载 v0.1.8 安装版覆盖安装；0.1.2 的旧琥珀色控制条已经被纯展示动态岛替代。
 - 升级只替换程序本身，`prefs.json` 和网页的 `localStorage`（曲库、收藏、主题）都会保留；旧的 `islandVisible` 偏好会自动迁移成灵动岛开关，旧版默认的「玻璃胶囊」主题会一次性迁移成新的「苹果动态岛」风格，之后在桌面设置里手动选择玻璃 / 纸片 / 动态岛都会一直记住。
+
+## v0.1.8 更新了什么
+
+一句话：**修复安装版「自动更新失败」后不会自己恢复的问题：失败会自动重试，主源连续失败后自动切换静态 `latest.yml` 备用源。**
+
+- **自动重试**：检查更新或下载失败后，先等 4 秒、4 秒、20 秒自动重试，之后每 15 分钟自动再试一次；不再一失败就停在 `error` 状态干等 6 小时。
+- **备用源兜底**：主源（GitHub Releases 的 atom / latest 接口）连续两次失败后，自动切到 `https://github.com/JakeHe1314/VexApp/releases/latest/download` 的静态 `latest.yml` 下载地址，少两次请求，继续下载安装包。
+- **提示更清楚**：右下角失败提示改为「更新失败：正在自动重试，也可到托盘菜单点击『重试检查更新』或『手动下载新版』」。
+- **不改其它逻辑**：托盘菜单的「检查更新 / 重试检查更新 / 重启安装更新 / 手动下载新版」、灵动岛、搜歌、播放器和界面都没有改动。
+- **验证**：`npm test` 62 项全过（新增 4 项自动更新回归：自动重试 + 切换备用源、长间隔重试与 dispose 清理、Promise 拒绝兜底、备用源切换失败兜底）；`npm run check:security` 通过；本机 0.1.6 → 0.1.7 的下载与安装链路实测可用。
 
 ## v0.1.7 更新了什么
 
@@ -265,12 +275,12 @@ npm run verify:release   # 校验 latest.yml / blockmap / 双 exe 并生成 SHA2
 npm run dist:dir         # 只打未压缩目录，用来本地排查打包问题
 ```
 
-构建产物（当前版本号 `0.1.7`）：
+构建产物（当前版本号 `0.1.8`）：
 
-- `dist/VexApp-Setup-0.1.7.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
-- `dist/VexApp-0.1.7-portable.exe`：免安装便携版
+- `dist/VexApp-Setup-0.1.8.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
+- `dist/VexApp-0.1.8-portable.exe`：免安装便携版
 - `dist/latest.yml`：自动更新元数据（version、安装包路径、sha512、size）
-- `dist/VexApp-Setup-0.1.7.exe.blockmap`：安装版差分更新块索引
+- `dist/VexApp-Setup-0.1.8.exe.blockmap`：安装版差分更新块索引
 - `dist/SHA256SUMS.txt`：两个 exe 的 SHA256 校验值
 
 ## 工程结构
@@ -356,7 +366,7 @@ VexApp/
 | `available` | 发现新版本，准备下载 | 发现新版本 vX，正在准备下载… | 发现新版本，准备下载… |
 | `downloading` | 下载中（带百分比） | 正在下载更新 vX 42%… | 正在下载更新… |
 | `downloaded` | 下载完成 | 请到托盘菜单点击「重启安装更新」 | 重启安装更新 vX |
-| `error` | 检查 / 下载 / 安装失败 | 更新失败：请到托盘菜单点击「重试检查更新」或「手动下载新版」 | 重试检查更新 / 手动下载新版 |
+| `error` | 检查 / 下载 / 安装失败（会自动重试） | 更新失败：正在自动重试，也可到托盘菜单点击「重试检查更新」或「手动下载新版」 | 重试检查更新 / 手动下载新版 |
 
 便携版的托盘入口是「便携版请手动下载新版」，直接打开 GitHub Releases 最新页面；开发模式显示「开发模式 · 自动更新已关闭」。公开仓库不需要配置 token，安装版的自动更新只读取公开 Release 的 `latest.yml`。
 
@@ -365,11 +375,11 @@ VexApp/
 仓库带了一个工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
 - push 到 `main` / 提 PR：Ubuntu 上跑单元测试和 `npm run check:security`；Windows 上构建 NSIS + 便携版。
-- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.7.exe` 一致，确认 `VexApp-Setup-0.1.7.exe.blockmap` 和 `VexApp-0.1.7-portable.exe` 存在，生成 `SHA256SUMS.txt`。
-- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.7`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
+- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.8.exe` 一致，确认 `VexApp-Setup-0.1.8.exe.blockmap` 和 `VexApp-0.1.8-portable.exe` 存在，生成 `SHA256SUMS.txt`。
+- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.8`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
 - 也可以手动触发 `workflow_dispatch`；PR 只跑测试和构建，不会发布 Release。
 
-自动更新配置写在 `package.json` 的 `build.publish` 里（`JakeHe1314/VexApp`）。安装版启动 8 秒后检查一次更新，之后每 6 小时检查一次；断网、代理或 GitHub 限流进入 `error` 状态，只在托盘和右下角提示里给重试 / 手动下载入口，不弹阻塞对话框。
+自动更新配置写在 `package.json` 的 `build.publish` 里（`JakeHe1314/VexApp`）。安装版启动 8 秒后检查一次更新，之后每 6 小时检查一次；检查 / 下载失败进入 `error` 状态后会自动重试（4 秒、4 秒、20 秒，之后每 15 分钟一次），主源连续两次失败会自动切换到静态 `latest.yml` 备用源；托盘和右下角提示里也保留重试 / 手动下载入口，不弹阻塞对话框。
 
 > 自动更新只对 NSIS 安装版生效。便携版没有安装器，v0.1.1 起已彻底禁用 electron-updater，不会尝试自替换；要自动更新请用安装版。
 
@@ -405,7 +415,7 @@ VexApp/
 - 托盘是否初始化成功；
 - 媒体键成功注册了几个（Windows 正常应为 4）。
 
-当前环境（Linux + xvfb）里单元测试 **58 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`style.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
+当前环境（Linux + xvfb）里单元测试 **62 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`style.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
 
 `docs/` 里的截图就是这次冒烟实际截出来的：收起态显示纯黑胶囊、真实封面和音频波形，展开态显示歌词和进度条，临时提示显示「已收藏 · 晴天」，纸片主题显示胶带和纸纹，设置面板也能正常打开。
 
@@ -413,7 +423,7 @@ VexApp/
 
 - 目前只打 Windows x64 安装包和便携版；macOS / Linux 可以用源码跑 Electron，还没配置打包和签名。
 - 没有做商业代码签名，Windows SmartScreen 第一次会拦一下，点「更多信息 → 仍要运行」即可。
-- 安装版自动更新依赖 GitHub Releases 可访问；如果网络被代理或限流阻断，托盘会停在 `error` 状态，可以重试或手动下载安装包覆盖安装。
+- 安装版自动更新依赖 GitHub Releases 可访问；如果网络被代理或限流阻断，v0.1.8 起会自动重试并切换静态备用源，仍未成功时可以在托盘点「手动下载新版」或直接下载安装包覆盖安装。
 - 全屏隐藏依赖主窗口的 `enter-full-screen` / `enter-html-full-screen` 事件；独占全屏游戏没有引入原生依赖探测，遇到遮挡可以在桌面设置里关掉灵动岛，或者接受它只在主窗口全屏时隐藏。
 - 个别远程桌面或异常 DPI 缩放环境如果透明窗口显示发灰 / 错位，可以在桌面设置里关闭灵动岛，或者从托盘关掉，不影响主播放器。
 - 旧版默认的玻璃主题升级后会自动迁移成苹果动态岛；如果想继续用玻璃或纸片，在桌面设置 → 桌面灵动岛 → 主题里手动选一次就会一直保留。
@@ -425,6 +435,7 @@ VexApp/
 
 ## 版本记录
 
+- [v0.1.8](docs/release-notes/v0.1.8.md)：修复自动更新失败后不会自己恢复；失败自动重试（4s / 4s / 20s，之后每 15 分钟），主源连续两次失败切换静态 latest.yml 备用源
 - [v0.1.7](docs/release-notes/v0.1.7.md)：修复桌面端「搜索加歌」卡在搜索中 / 加不进去的问题；搜歌与歌词改用内置云端接口优先 + 备用接口降级
 - [v0.1.6](docs/release-notes/v0.1.6.md)：重做底部工具栏「灵动岛开关」「灵动岛设置」按钮图标与视觉（细线描边 + 轻胶囊底、开关态高亮 / 降透明、tooltip 与键盘 focus），开关和设置逻辑不变
 - [v0.1.5](docs/release-notes/v0.1.5.md)：修复流光 / 沉浸有歌词却显示「纯音乐 / 暂无歌词」；内置 26 首带时间轴歌词；新增主进程歌词桥接与加载 / 重试 / 纯音乐三态
