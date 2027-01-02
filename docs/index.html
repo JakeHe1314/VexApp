@@ -181,6 +181,18 @@
     .meta-line i { width: 3px; height: 3px; border-radius: 50%; background: #6e5c4a; display: inline-block; }
     .meta-line .ver { color: var(--orange-2); }
 
+    /* 新年版网页演示入口 */
+    .web-demo-link {
+      display: inline-flex; align-items: center; gap: 9px; margin-top: 16px;
+      padding: 8px 15px; border-radius: 999px;
+      border: 1px dashed rgba(240, 138, 72, .5); background: rgba(240, 138, 72, .08);
+      color: #ffd0a1; font-size: 13px; font-weight: 700;
+      transition: transform .2s ease, background .2s ease, border-color .2s ease, color .2s ease;
+    }
+    .web-demo-link:hover { transform: translateY(-1px); background: rgba(240, 138, 72, .18); border-color: rgba(255, 176, 112, .8); color: #fff0dc; }
+    .web-demo-link small { font-size: 11.5px; font-weight: 600; color: var(--muted-2); }
+    .web-demo-link .arr { color: var(--orange-2); }
+
     /* ===== 首屏右侧：纸片截图拼贴 ===== */
     .hero-art {
       position: relative; width: 100%; max-width: 620px; aspect-ratio: 1.03;
@@ -500,6 +512,7 @@
     <nav class="nav-links" aria-label="页面导航">
       <a href="#features">功能</a>
       <a href="#download" class="nav-dl">下载</a>
+      <a href="xn/">网页演示</a>
       <a href="#faq">常见问题</a>
       <a class="nav-gh" href="https://github.com/JakeHe1314/VexApp" target="_blank" rel="noopener">GitHub ↗</a>
     </nav>
@@ -527,6 +540,11 @@
           <span>免费开源</span><i aria-hidden="true"></i>
           <span class="ver">当前版本 <span data-version>v0.1.6</span></span>
         </div>
+        <a class="web-demo-link" href="xn/">
+          <span aria-hidden="true">✦</span>
+          <span>新年版网页演示 <small>· 2027 新年特别版 · 无灵动岛 · 打开即玩</small></span>
+          <span class="arr" aria-hidden="true">→</span>
+        </a>
       </div>
 
       <div class="hero-art" aria-label="Vex 音乐界面预览：纸片卡片墙、流光歌词、沉浸歌词与迷你播放器">
@@ -737,6 +755,7 @@
       <div class="foot-links">
         <a href="#features">功能预览</a>
         <a href="#download">下载安装</a>
+        <a href="xn/">新年版网页演示</a>
         <a href="#faq">常见问题</a>
         <a href="https://github.com/JakeHe1314/VexApp" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
         <a href="https://github.com/JakeHe1314/VexApp/releases" target="_blank" rel="noopener">Release 记录 ↗</a>
