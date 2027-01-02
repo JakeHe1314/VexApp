@@ -26,6 +26,8 @@ test('preload 只通过白名单 API 暴露能力，不暴露 ipcRenderer 全量
   assert.match(mainPreload, /onIslandSettingsChanged\(callback\)/);
   assert.match(mainPreload, /getUpdateStatus\(\)/);
   assert.match(mainPreload, /onUpdateStatus\(callback\)/);
+  assert.match(mainPreload, /fetchLyric\(id\)/);
+  assert.match(mainPreload, /desktop:get-lyric/);
   assert.doesNotMatch(mainPreload, /toggleLyrics|onLyricsState|desktop:toggle-lyrics|desktop:lyrics-state/);
   assert.doesNotMatch(mainPreload, /checkForUpdates|quitAndInstall|installUpdate|downloadUpdate/);
   assert.match(mainPreload, /desktop:get-update-status/);

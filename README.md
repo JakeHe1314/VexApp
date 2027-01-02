@@ -4,17 +4,17 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 
 网页本体来自 [Vex-Music](https://github.com/JakeHe1314/Vex-Music) 的 2027 新年特别版，纸片主题、玻璃万花筒开场、沉浸歌词、曲库抽屉、收藏和本地存储都原样保留。VexApp 只通过网页自己的 `window.__VEX__` 和 `VexStore` 接口读取状态、发送播放命令，不重写网页播放器。
 
-当前版本：**v0.1.4**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.4)）。
+当前版本：**v0.1.5**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.5)）。
 
 <p align="center">
-  <img src="docs/hero.png" alt="VexApp v0.1.4：纸片播放器界面与纯展示的苹果动态岛风格 Vex Island" width="900">
+  <img src="docs/hero.png" alt="VexApp：纸片播放器界面与纯展示的苹果动态岛风格 Vex Island" width="900">
 </p>
 
 ## 下载安装
 
-- [VexApp v0.1.4 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.4/VexApp-Setup-0.1.4.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
-- [VexApp v0.1.4 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.4/VexApp-0.1.4-portable.exe)：免安装，双击就能用，不参与自动更新
-- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.4/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
+- [VexApp v0.1.5 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.5/VexApp-Setup-0.1.5.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
+- [VexApp v0.1.5 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.5/VexApp-0.1.5-portable.exe)：免安装，双击就能用，不参与自动更新
+- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.5/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
 - [全部 Releases](https://github.com/JakeHe1314/VexApp/releases)
 
 适用于 Windows 10 / 11 x64。
@@ -39,18 +39,42 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 Release 页面附带 `SHA256SUMS.txt`。下载后在 PowerShell 里核对：
 
 ```powershell
-Get-FileHash .\VexApp-Setup-0.1.4.exe -Algorithm SHA256
+Get-FileHash .\VexApp-Setup-0.1.5.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.4-portable.exe` 即可。
+两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.5-portable.exe` 即可。
 
 ### 从旧版本升级
 
-- **v0.1.3 及更早的安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.4 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.4」。如果自动更新网络太慢，也可以直接下载 v0.1.4 安装包覆盖安装。
-- **v0.1.3 及更早的便携版 / 还没换上 0.1.3 动态岛的用户**：直接下载 `VexApp-0.1.4-portable.exe` 覆盖旧文件即可；0.1.2 的旧琥珀色控制条已经被 0.1.4 的纯展示灵动岛替代。
-- **v0.1.2 / v0.1.1 便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.4-portable.exe` 覆盖旧文件就行。
+- **v0.1.4 及更早的安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.5 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.5」。如果自动更新网络太慢，也可以直接下载 v0.1.5 安装包覆盖安装。
+- **v0.1.4 及更早的便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.5-portable.exe` 覆盖旧文件即可。
+- **更早版本（v0.1.2 / v0.1.3）**：同样建议直接下载 v0.1.5 安装版覆盖安装；0.1.2 的旧琥珀色控制条已经被纯展示动态岛替代。
 - 升级只替换程序本身，`prefs.json` 和网页的 `localStorage`（曲库、收藏、主题）都会保留；旧的 `islandVisible` 偏好会自动迁移成灵动岛开关，旧版默认的「玻璃胶囊」主题会一次性迁移成新的「苹果动态岛」风格，之后在桌面设置里手动选择玻璃 / 纸片 / 动态岛都会一直记住。
+
+## v0.1.5 更新了什么
+
+一句话：**修好流光 / 沉浸模式明明有歌词却显示「纯音乐 / 暂无歌词」的问题。**
+
+### 1. 原因
+
+- 网页原先只从 `api.vkeys.cn` 在线抓歌词，接口返回 503 或超时时没有回退，也没有本地兜底；内置曲目只有 8 首自带歌词，《罗生门》这种有完整歌词的歌在流光舞台就变成「纯音乐 / 暂无歌词」。
+- 流光舞台只在切歌那一帧读取一次 `LYR`，异步歌词晚到也不会重建；网络失败和真纯音乐还被混成同一句提示。
+
+### 2. 修复
+
+- **内置歌词补齐**：当前 29 首内置曲目里有时间轴歌词的 26 首全部内嵌（原有 8 首 + 新增 22 首，合并历史曲目共 30 首）；《罗生门》带 86 行时间轴歌词，断网也能同步显示。
+- **主进程歌词桥接**：新增 `desktop:get-lyric` IPC 和 preload 白名单 `fetchLyric(id)`（只接受纯数字歌曲 ID）；主进程优先请求网易云官方公开歌词接口，失败再回退备用接口，绕开渲染层 CORS；搜索加入的自定义歌曲也走这条桥。
+- **歌词三态提示**：流光、滚动沉浸、小窗统一区分「歌词加载中…」「歌词加载失败 · 点此重试」「纯音乐 · 请欣赏」；网络失败不再误报成纯音乐，失败时点一下即可重试。
+- **流光自动刷新**：异步歌词到达 / 失败 / 重试成功后自动重建当前行、上一行和下一行，不再停在空态。
+- **没动其它东西**：播放器、纸片 / 玻璃主题、纯展示灵动岛、迷你播放器、自动更新和安全配置保持原样。
+
+### 3. 实测
+
+- 流光舞台《罗生门》0:34 显示「一直疯一直没停留」，并预告下一句「那些美好的」。
+- 滚动沉浸显示「我没转身 / 一直走一直梦 / 一直疯一直没停留 / 那些美好的 / 越靠近越沉溺」。
+- 无时间轴歌词的《诀别书》显示「纯音乐 · 请欣赏」；模拟接口失败显示「歌词加载失败 · 点此重试」，点击重试后恢复。
+- `npm test` 53 项全过、`npm run check:security` 通过、`npm run smoke` 通过。
 
 ## v0.1.4 更新了什么
 
@@ -87,6 +111,23 @@ Get-Content .\SHA256SUMS.txt
 
 默认的苹果动态岛收起态只占顶部一条纯黑细胶囊，显示当前歌曲封面、歌名和四柱音频波形；鼠标移上去弹簧展开成只读进度条、歌手和当前歌词，没有任何控制按钮，按住封面可以拖动位置；移出约 380ms 后自动收起。想换回玻璃或纸片风格，在桌面设置里切一下主题即可。
 
+### 流光 / 沉浸歌词修复（v0.1.5）
+
+<p align="center">
+  <img src="docs/flow-lyrics.png" alt="VexApp 流光舞台：《罗生门》播到 0:34 显示「一直疯一直没停留」，下一句是「那些美好的」" width="820">
+</p>
+
+<p align="center">
+  <img src="docs/imm-lyrics.png" alt="VexApp 滚动沉浸：《罗生门》多行歌词同步显示" width="820">
+</p>
+
+<p align="center">
+  <img src="docs/flow-empty.png" alt="VexApp 流光空态：真正没有时间轴歌词的《诀别书》显示「纯音乐 · 请欣赏」" width="400">
+  <img src="docs/flow-error.png" alt="VexApp 流光错误态：两路歌词接口都失败时显示「歌词加载失败 · 点此重试」" width="400">
+</p>
+
+《罗生门》这类原本没内置歌词、又碰上第三方歌词接口 503 的歌，现在会走主进程优先请求网易云公开歌词接口、失败再回退旧接口；加载中显示「歌词加载中…」，真纯音乐显示「纯音乐 · 请欣赏」，两路网络都挂才显示「歌词加载失败 · 点此重试」，点一下大字就能重拉。
+
 ### 桌面设置面板
 
 <p align="center">
@@ -103,7 +144,7 @@ Get-Content .\SHA256SUMS.txt
   <img src="docs/mini-player.png" alt="VexApp 迷你播放器" width="720">
 </p>
 
-> 上面的截图由 `npm run smoke` 在真实 Electron 窗口里自动截取（无头环境用 xvfb），再用脚本合成深色底图；没有手画 UI，也没有改网页内容。
+> 上面的截图都在真实 Electron 窗口里截取（无头环境用 xvfb）：灵动岛、设置、主界面、迷你播放器来自 `npm run smoke` 并合成深色底图；流光 / 沉浸歌词四张是 v0.1.5 用 CDP 实测《罗生门》和《诀别书》时截的原图，没有手画 UI，也没有改网页内容。
 
 ## 现在能做什么
 
@@ -185,19 +226,20 @@ npm run verify:release   # 校验 latest.yml / blockmap / 双 exe 并生成 SHA2
 npm run dist:dir         # 只打未压缩目录，用来本地排查打包问题
 ```
 
-构建产物（当前版本号 `0.1.4`）：
+构建产物（当前版本号 `0.1.5`）：
 
-- `dist/VexApp-Setup-0.1.4.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
-- `dist/VexApp-0.1.4-portable.exe`：免安装便携版
+- `dist/VexApp-Setup-0.1.5.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
+- `dist/VexApp-0.1.5-portable.exe`：免安装便携版
 - `dist/latest.yml`：自动更新元数据（version、安装包路径、sha512、size）
-- `dist/VexApp-Setup-0.1.4.exe.blockmap`：安装版差分更新块索引
+- `dist/VexApp-Setup-0.1.5.exe.blockmap`：安装版差分更新块索引
 - `dist/SHA256SUMS.txt`：两个 exe 的 SHA256 校验值
 
 ## 工程结构
 
 ```text
 VexApp/
-├─ main.cjs                  # 主进程：窗口、托盘、媒体键、任务栏按钮、迷你播放器、Vex Island、更新与安全策略
+├─ main.cjs                  # 主进程：窗口、托盘、媒体键、任务栏按钮、迷你播放器、Vex Island、歌词桥接、更新与安全策略
+├─ lib/lyrics.cjs            # 主进程歌词兜底抓取：网易云官方接口优先，失败回退 vkeys，内存缓存
 ├─ preload.cjs               # 主窗口白名单桥：环境信息、灵动岛开关 / 设置、只读更新状态
 ├─ lib/
 │  ├─ media-bridge.cjs       # 读取网页播放状态、音量、收藏、主题和歌词行；生成白名单控制脚本
@@ -229,7 +271,8 @@ VexApp/
 1. **读状态和歌词**：每 500ms 通过 `webContents.executeJavaScript` 执行只读探针（歌名、歌手、封面、播放状态、进度、音量、收藏、Vex 主题），并在页面内用二分查找从 `LYR[当前歌曲]` 里定位当前歌词行，顺手过滤掉「作词 / 作曲 / 编曲 / 制作人」等制作信息。探针只读，不改页面。
 2. **发命令**：媒体键、托盘、迷你播放器、Vex Island 统一走白名单命令 `toggle / prev / next / stop / seekRatio / toggleFavorite`，由主进程在主世界执行；`seekRatio` 会先归一化为 0–1 的数字，避免拼接任意字符串；收藏走网页自己的 `.fvheart` 按钮并通知 `VexStore.notify('fav')`。
 3. **主进程广播状态**：主进程每轮轮询只发一次状态，同时推给迷你播放器和 Vex Island；同时对比上一轮状态识别切歌 / 收藏 / 音量 / 播放暂停，给灵动岛发临时提示事件。主窗口不可用时，命令会挂起并临时拉起主窗口再执行。
-4. **网页按钮桥接**：`web/index.html` 里只改了两处很小的代码——原来的「桌面歌词」按钮在 Electron 里调用 `window.vexDesktop.toggleIsland()` 开关 Vex Island，并监听 `onIslandState` 同步按钮高亮。网页里原本的浏览器画中画实现仍然保留，普通浏览器打开时还是原来的行为。
+4. **网页按钮桥接**：`web/index.html` 里原来的「桌面歌词」按钮在 Electron 里调用 `window.vexDesktop.toggleIsland()` 开关 Vex Island，并监听 `onIslandState` 同步按钮高亮。网页里原本的浏览器画中画实现仍然保留，普通浏览器打开时还是原来的行为。
+5. **歌词桥接**：`web/index.html` 的内置歌词表 `LYR` 直接内嵌 26 首内置曲目的时间轴；未内嵌 / 自定义歌曲通过 preload 白名单 `window.vexDesktop.fetchLyric(id)` → 主进程 `desktop:get-lyric` 获取，主进程请求网易云官方公开接口（失败回退 vkeys）并做内存缓存，渲染层拿到后写回 `LYR` 并广播 `vexlyrsync` / `vexlyricstate`。
 
 这样网页更新时，只要 `window.__VEX__` 这几个接口（包括 `LYR`）和工具栏按钮区域还在，桌面壳就不用跟着大改；替换网页本体后重新确认这几处桥接、`VexStore` 和 CSP 即可。
 
@@ -283,8 +326,8 @@ VexApp/
 仓库带了一个工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
 - push 到 `main` / 提 PR：Ubuntu 上跑单元测试和 `npm run check:security`；Windows 上构建 NSIS + 便携版。
-- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.4.exe` 一致，确认 `VexApp-Setup-0.1.4.exe.blockmap` 和 `VexApp-0.1.4-portable.exe` 存在，生成 `SHA256SUMS.txt`。
-- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.4`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
+- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.5.exe` 一致，确认 `VexApp-Setup-0.1.5.exe.blockmap` 和 `VexApp-0.1.5-portable.exe` 存在，生成 `SHA256SUMS.txt`。
+- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.5`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
 - 也可以手动触发 `workflow_dispatch`；PR 只跑测试和构建，不会发布 Release。
 
 自动更新配置写在 `package.json` 的 `build.publish` 里（`JakeHe1314/VexApp`）。安装版启动 8 秒后检查一次更新，之后每 6 小时检查一次；断网、代理或 GitHub 限流进入 `error` 状态，只在托盘和右下角提示里给重试 / 手动下载入口，不弹阻塞对话框。
@@ -323,7 +366,7 @@ VexApp/
 - 托盘是否初始化成功；
 - 媒体键成功注册了几个（Windows 正常应为 4）。
 
-当前环境（Linux + xvfb）里单元测试 **48 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`style.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
+当前环境（Linux + xvfb）里单元测试 **53 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`style.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
 
 `docs/` 里的截图就是这次冒烟实际截出来的：收起态显示纯黑胶囊、真实封面和音频波形，展开态显示歌词和进度条，临时提示显示「已收藏 · 晴天」，纸片主题显示胶带和纸纹，设置面板也能正常打开。
 
@@ -337,11 +380,13 @@ VexApp/
 - 旧版默认的玻璃主题升级后会自动迁移成苹果动态岛；如果想继续用玻璃或纸片，在桌面设置 → 桌面灵动岛 → 主题里手动选一次就会一直保留。
 - 灵动岛临时提示的「收藏」状态依赖网页 `.fvheart` 按钮和 `VexStore`；如果以后网页大改收藏组件，需要同步更新探针和 `toggleFavorite` 脚本。
 - 灵动岛现在是纯展示：如果之前在旧版本里习惯点岛上的播放键，请改用托盘菜单、系统媒体键、任务栏缩略图或迷你播放器。
+- 流光 / 沉浸「有歌词却显示纯音乐」已在 v0.1.5 修复（内置 26 首带时间轴歌词 + 主进程歌词桥接 + 加载 / 失败重试 / 纯音乐三态）；若个别歌曲仍无歌词，请先确认不是确实没有时间轴歌词的纯音乐，必要时在网页「自定义歌词」里贴 LRC。
 - 沉浸模式空白问题已在 v0.1.4 修复（切歌保留 focus 层 + 退出彻底清理 + 渲染进程崩溃自动重载）；若真机仍遇到，请附带 `%APPDATA%\VexApp\logs` 或启动日志反馈。
 - 后续想做的：全屏自动隐藏增强、迷你播放器音量与喜欢按钮、全局快捷键自定义、本地音乐文件夹扫描。
 
 ## 版本记录
 
+- [v0.1.5](docs/release-notes/v0.1.5.md)：修复流光 / 沉浸有歌词却显示「纯音乐 / 暂无歌词」；内置 26 首带时间轴歌词；新增主进程歌词桥接与加载 / 重试 / 纯音乐三态
 - [v0.1.4](docs/release-notes/v0.1.4.md)：灵动岛改为纯展示（删除所有岛内控制键与 IPC 命令）；修复沉浸模式切歌 / 退出空白；沉浸时暂停首页 Canvas、主窗口崩溃自动重载
 - [v0.1.3](docs/release-notes/v0.1.3.md)：Vex Island 苹果动态岛风格（纯黑胶囊、弹簧形变、音频波形、入场动画），主题持久化迁移与冒烟校验
 - [v0.1.2](docs/release-notes/v0.1.2.md)：Vex Island 桌面灵动岛替换旧灵动岛与桌面歌词；封面显示修复；桌面设置面板；安全与自动更新回归

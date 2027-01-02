@@ -53,6 +53,12 @@ contextBridge.exposeInMainWorld('vexDesktop', Object.freeze({
   getUpdateStatus() {
     return ipcRenderer.invoke('desktop:get-update-status');
   },
+  // 只接受纯数字歌曲 ID，由主进程代取歌词，返回 { ok, lrc, yrc, source } / { ok:false, error }
+  fetchLyric(id) {
+    const sid = String(id == null ? '' : id).trim();
+    if (!/^\d{1,20}$/.test(sid)) return Promise.resolve({ ok: false, error: 'invalid-id' });
+    return ipcRenderer.invoke('desktop:get-lyric', sid);
+  },
   onUpdateStatus(callback) {
     if (typeof callback !== 'function') return;
     ipcRenderer.removeAllListeners('desktop:update-status');

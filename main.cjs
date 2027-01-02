@@ -12,6 +12,7 @@ const {
 } = require('./lib/media-bridge.cjs');
 const { createUpdater } = require('./lib/updater.cjs');
 const { getRuntimeInfo } = require('./lib/runtime.cjs');
+const { createLyricFetcher } = require('./lib/lyrics.cjs');
 const {
   openExternalIfAllowed, isSameDocumentUrl, createSecureWebPreferences
 } = require('./lib/security.cjs');
@@ -53,6 +54,7 @@ let pendingMediaCommand = null;
 let tray = null;
 let stateStore = null;
 let updater = null;
+let lyricFetcher = null;
 let isQuitting = false;
 let pageLoaded = false;
 let mainRendererRecoveryTimer = null;
@@ -1482,6 +1484,18 @@ function registerDesktopBridgeIpc() {
   ipcMain.handle('desktop:get-update-status', (event) => {
     if (!isMainSender(event)) return null;
     return getUpdateSnapshot();
+  });
+
+  // 主进程代取在线歌词：绕开渲染层 CORS，官方接口失败再回退备用接口
+  ipcMain.handle('desktop:get-lyric', async (event, id) => {
+    if (!isMainSender(event)) return null;
+    try {
+      if (!lyricFetcher) lyricFetcher = createLyricFetcher();
+      return await lyricFetcher.fetchLyric(id);
+    } catch (err) {
+      console.warn('[lyric] fetch failed:', err && err.message ? err.message : err);
+      return { ok: false, error: 'network' };
+    }
   });
 }
 
