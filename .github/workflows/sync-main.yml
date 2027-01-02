@@ -19,12 +19,14 @@ jobs:
       - name: Download and unpack source
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --connect-timeout 15 --max-time 120 -o /tmp/vex-src.zip "https://aka.doubaocdn.com/s/B30jYvYMYU"
+          curl -fL --retry 3 --connect-timeout 15 --max-time 120 -o /tmp/vex-src.zip "https://envs.sh/MWWEYFGC.zip"
+          ls -l /tmp/vex-src.zip
           rm -rf /tmp/vex-src && mkdir -p /tmp/vex-src
           unzip -q /tmp/vex-src.zip -d /tmp/vex-src
           SRC="$(find /tmp/vex-src -maxdepth 1 -mindepth 1 -type d | head -n 1)"
           echo "SRC=$SRC"
           cp -a "$SRC"/. .
+          git status --short
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
