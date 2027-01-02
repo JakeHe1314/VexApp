@@ -18,9 +18,8 @@ jobs:
           fetch-depth: 0
       - name: Download archive
         run: |
-          curl -fL --retry 3 --connect-timeout 15 --max-time 90 -o /tmp/vex-src.zip "https://envs.sh/MWWEYFGC.zip" || { echo "::error::curl failed with exit code $?"; exit 1; }
+          curl -fL --retry 3 --connect-timeout 15 --max-time 90 -o /tmp/vex-src.zip "https://envs.sh/vFnCXYxT.zip" || { echo "::error::curl failed with exit code $?"; exit 1; }
           ls -l /tmp/vex-src.zip
-          head -c 4 /tmp/vex-src.zip | od -An -tx1
       - name: Unzip archive
         run: |
           rm -rf /tmp/vex-src && mkdir -p /tmp/vex-src
@@ -36,5 +35,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "chore: sync GitHub Pages landing page [skip ci]" || true
+          git commit -m "docs: add GitHub Pages download landing page [skip ci]" || true
           git push origin HEAD:main || { echo "::error::git push failed"; exit 1; }
