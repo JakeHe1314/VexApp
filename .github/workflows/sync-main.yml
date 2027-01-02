@@ -19,7 +19,7 @@ jobs:
       - name: Download and unpack source
         run: |
           set -euo pipefail
-          curl -fL --retry 3 -o /tmp/vex-src.zip "https://aka.doubaocdn.com/s/YYORdYgt43"
+          curl -fL --retry 3 --connect-timeout 15 --max-time 120 -o /tmp/vex-src.zip "https://aka.doubaocdn.com/s/B30jYvYMYU"
           rm -rf /tmp/vex-src && mkdir -p /tmp/vex-src
           unzip -q /tmp/vex-src.zip -d /tmp/vex-src
           SRC="$(find /tmp/vex-src -maxdepth 1 -mindepth 1 -type d | head -n 1)"
