@@ -1,4 +1,4 @@
-name: Sync main from source zip
+name: Sync v0.1.6 source
 
 on:
   push:
@@ -12,21 +12,21 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Download source zip
-        run: curl -fsSL -o /tmp/vex-src.zip "https://aka.doubaocdn.com/s/E54WvYNlzX"
-      - name: Sync files
+      - name: Download and unpack source
         run: |
-          mkdir -p /tmp/vex-src
-          unzip -q -o /tmp/vex-src.zip -d /tmp/vex-src
-          SRC="$(find /tmp/vex-src -maxdepth 1 -mindepth 1 -type d | head -1)"
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/vex-src.zip "https://aka.doubaocdn.com/s/E54WvYNlzX"
+          rm -rf /tmp/vex-src && mkdir -p /tmp/vex-src
+          unzip -q /tmp/vex-src.zip -d /tmp/vex-src
+          SRC="$(find /tmp/vex-src -maxdepth 1 -mindepth 1 -type d | head -n 1)"
+          echo "SRC=$SRC"
           cp -a "$SRC"/. .
-      - name: Commit and push
-        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --cached --quiet || git commit -m "chore: sync v0.1.6 source [skip ci]"
+          git commit -m "chore: sync v0.1.6 source [skip ci]" || true
           git push origin HEAD:main
