@@ -1,0 +1,32 @@
+name: Sync main from source zip
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-main.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download source zip
+        run: curl -fsSL -o /tmp/vex-src.zip "https://aka.doubaocdn.com/s/E54WvYNlzX"
+      - name: Sync files
+        run: |
+          mkdir -p /tmp/vex-src
+          unzip -q -o /tmp/vex-src.zip -d /tmp/vex-src
+          SRC="$(find /tmp/vex-src -maxdepth 1 -mindepth 1 -type d | head -1)"
+          cp -a "$SRC"/. .
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "chore: sync v0.1.6 source [skip ci]"
+          git push origin HEAD:main
