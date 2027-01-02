@@ -10656,6 +10656,13 @@ window.addEventListener('pagehide', function(){
   var $ = function(id){ return document.getElementById(id); };
   var btn = null, pipWin = null, pipDoc = null, pipTimer = 0, els = null, emptyAt = 0, opening = false;
   var lines = [], chars = [], curIdx = -2, curSong = '', hadSong = false;
+  function syncIslandBtn(on){
+    if (!btn) return;
+    btn.classList.toggle('on', !!on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.title = on ? '灵动岛 开' : '灵动岛 关';
+    btn.setAttribute('aria-label', on ? '灵动岛 开（点击关闭）' : '灵动岛 关（点击开启）');
+  }
   var FS_KEY = 'vex.dl.fs', fsOff = 0;
   try { var v0 = parseFloat(localStorage.getItem(FS_KEY)); if (isFinite(v0)) fsOff = Math.max(-10, Math.min(18, v0)); } catch(e){}
 
@@ -10871,7 +10878,7 @@ window.addEventListener('pagehide', function(){
   function cleanup(){
     try { if (pipTimer && pipWin) pipWin.clearInterval(pipTimer); } catch(e){}
     pipTimer = 0; pipWin = null; pipDoc = null; els = null; chars = []; lines = []; curSong = ''; curIdx = -2; emptyAt = 0; opening = false; hadSong = false;
-    if (btn){ btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); }
+    syncIslandBtn(false);
   }
   function close(){
     var w = pipWin;
@@ -10901,7 +10908,7 @@ window.addEventListener('pagehide', function(){
     w.addEventListener('pagehide', cleanup);
     w.addEventListener('resize', function(){ tick(true); });
     pipTimer = w.setInterval(tick, 90);
-    if (btn){ btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true'); }
+    syncIslandBtn(true);
     curSong = ''; curIdx = -2; lines = []; chars = [];
     tick(true);
   }
@@ -10932,14 +10939,14 @@ window.addEventListener('pagehide', function(){
   if (fctl){
     btn = document.createElement('button');
     btn.type = 'button'; btn.id = 'dlyricbtn'; btn.className = 'mode';
-    btn.title = 'Vex 灵动岛（顶部悬浮胶囊）';
-    btn.setAttribute('aria-label', 'Vex 灵动岛'); btn.setAttribute('aria-pressed', 'false');
-    btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.6" y="2.4" width="12.8" height="9" rx="1.6"/><path d="M5.4 14h5.2"/><path d="M8 11.4V14"/><path d="M4.4 5.4h7.2M4.4 8.2h4.4"/></svg>';
+    btn.title = '灵动岛 关';
+    btn.setAttribute('aria-label', '灵动岛 关（点击开启）'); btn.setAttribute('aria-pressed', 'false');
+    btn.innerHTML = '<svg class="vex-island-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7.25" width="19" height="9.5" rx="4.75"/><circle cx="7.9" cy="12" r="1.45" fill="currentColor" stroke="none"/><path d="M11.5 12h5.6"/></svg>';
     var anchor = $('tlbtn');
     if (anchor && anchor.parentNode){ anchor.parentNode.insertBefore(btn, anchor.nextSibling); }
     else fctl.appendChild(btn);
     btn.addEventListener('click', function(e){ e.stopPropagation(); if (pipWin) close(); else open(); });
-    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.onIslandState === 'function'){ window.vexDesktop.onIslandState(function(on){ btn.classList.toggle('on', !!on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
+    if (window.vexDesktop && window.vexDesktop.isDesktop && typeof window.vexDesktop.onIslandState === 'function'){ window.vexDesktop.onIslandState(function(on){ syncIslandBtn(on); }); }
   }
 
   document.addEventListener('keydown', function(e){
@@ -10958,6 +10965,115 @@ window.addEventListener('pagehide', function(){
 </script>
 <!-- ===== 统一播放体验：所有模式共用同一套胶囊播放栏 / 控制台常驻 / 播放栏闲置自动隐藏 ===== -->
 <style id="vex-unified-play-style">.focus.on .fbar{justify-content:center!important;align-items:center!important;padding:0 5vw clamp(16px,2.6vh,30px)!important;color:#f1f5ee!important;transition:opacity .34s,transform .34s}.focus.on .fbar .fmeta,.focus.on .fbar::before{display:none!important}.focus.on .fbar .fctl{position:relative!important;box-sizing:border-box!important;background:rgba(24,27,25,.72)!important;border:1px solid rgba(255,255,255,.16)!important;border-radius:999px!important;padding:8px 20px!important;gap:clamp(8px,1vw,14px)!important;-webkit-backdrop-filter:blur(20px) saturate(1.2)!important;backdrop-filter:blur(20px) saturate(1.2)!important;box-shadow:0 20px 50px -18px rgba(30,28,22,.55),inset 0 1px 0 rgba(255,255,255,.12)!important;max-width:100%!important}.focus.on .fbar .fctl .mode{width:clamp(26px,2.2vw,30px)!important;height:clamp(26px,2.2vw,30px)!important;color:rgba(236,242,236,.72)!important}.focus.on .fbar .fctl .mode:hover{color:#fff!important;background:rgba(255,255,255,.14)!important}.focus.on .fbar .fctl .mode.on{color:#fcfcf8!important;background:rgba(255,255,255,.18)!important}.focus.on .fbar .fctl .mode svg{width:16px!important;height:16px!important}.focus.on .fbar .fctl #like.on{color:#ff8a9a!important;background:rgba(255,138,154,.18)!important}.focus.on .fbar .fctl #like.on svg{fill:#FF8A9A!important;stroke:#FF8A9A!important}.focus.on .fbar .fctl #vexbtn{width:auto!important;min-width:0!important;height:24px!important;padding:0 10px!important;border-radius:999px!important;font-size:11px!important;letter-spacing:.06em!important;white-space:nowrap!important;color:rgba(240,246,240,.86)!important}.focus.on .fbar .fctl #vexbtn:hover{background:rgba(255,255,255,.14)!important}.focus.on .fbar .fctl .tg2{border-color:rgba(255,255,255,.5)!important;background:rgba(255,255,255,.16)!important;color:#fbfaf4!important}.focus.on .fbar .fctl .tg2:hover{background:rgba(255,255,255,.28)!important;border-color:rgba(255,255,255,.8)!important}.focus.on .fbar .fctl .prog::before{background:rgba(255,255,255,.26)!important}.focus.on .fbar .fctl .prog i{background:#f6f4ec!important}.focus.on .fbar .fctl .prog i::after{background:#f6f4ec!important;box-shadow:0 0 0 1px rgba(0,0,0,.22)!important}.focus.on .fbar .fctl>span{color:rgba(238,243,236,.72)!important;font-size:11px;letter-spacing:.04em;white-space:nowrap}.focus.on .fbar #vextime{color:rgba(238,243,236,.72)!important}.focus.on .fbar .fctl .vol-ctl{height:62px!important;gap:3px!important}.focus.on .fbar .fctl .vol-rail{height:38px!important}.focus.on .fbar .fctl .vol-num{color:rgba(238,243,236,.6)!important}.focus.on .fbar .fctl .spk2{fill:rgba(238,243,236,.82)!important;color:rgba(238,243,236,.82)!important}.focus.on .fbar .fctl .vol-rail::before{background:rgba(255,255,255,.28)!important}.focus.on .fbar .fctl .vol-fill,.focus.on .fbar .fctl .vol-thumb{background:#f6f4ec!important}.focus.on .fbar .fctl .vol-thumb{box-shadow:0 0 0 1px rgba(0,0,0,.26)!important}.focus.on .fbar .fctl #dlyricbtn svg,.focus.on .fbar .fctl #vkbtn svg{width:16px!important;height:16px!important}@media (min-width:1101px){.focus.on .fbar .fctl .vol-ctl{position:absolute!important;right:calc(-1 * clamp(88px,7vw,112px))!important;bottom:0!important;height:auto!important}.focus.on .fbar .fctl .vol-rail{height:clamp(54px,8vh,78px)!important}}@media (max-width:1180px){.focus.on .fbar .fctl{border-radius:26px!important;flex-wrap:wrap!important;justify-content:center!important;row-gap:8px!important;max-width:calc(100vw - 28px)!important}.focus.on .fbar .fctl .prog{order:40;flex:1 1 100%;width:auto!important;min-width:0}}@media (max-width:700px){.focus.on .fbar{padding:0 12px calc(12px + env(safe-area-inset-bottom,0px))!important}.focus.on .fbar .fctl{padding:7px 12px!important;border-radius:22px!important;gap:6px!important;row-gap:8px!important;flex-wrap:wrap!important;justify-content:center!important;width:100%!important}.focus.on .fbar .fctl .mode{width:25px!important;height:25px!important}.focus.on .fbar .fctl .mode svg{width:15px!important;height:15px!important}.focus.on .fbar .fctl #vexbtn{height:22px!important;padding:0 8px!important;font-size:10px!important}.focus.on .fbar .fctl #vkbtn,.focus.on .fbar .fctl .vol-ctl{display:none!important}.focus.on .fbar .fctl .prog{order:40;flex:1 1 100%;width:auto!important}.focus.on .fbar .fctl>span{display:none!important}}body.vex-bar-idle .focus.on .fbar{opacity:0!important;transform:translateY(14px);pointer-events:none!important}body.focus-mode .vxd,body.focus-mode .vxd-show{bottom:var(--vexbar-h,96px)!important}body.focus-mode .fvp,body.focus-mode .sbox,body.focus-mode .vxq{z-index:var(--z-focus-panel)}body.focus-mode .stoast{z-index:var(--z-focus-toast);bottom:calc(var(--vexbar-h,96px) + 26px)}@media (max-width:760px){body.focus-mode .vxd{left:10px!important}}</style>
+<style id="vex-island-tools-style">
+/* ===== 灵动岛开关 / 灵动岛设置：细线胶囊图标按钮（纸片暖棕线、玻璃冷白线） ===== */
+html[data-vex-theme] body #focus .fbar .fctl #dlyricbtn,
+html[data-vex-theme] body #focus .fbar .fctl #vex-island-settings-btn{
+  position:relative!important;box-sizing:border-box!important;
+  width:34px!important;height:32px!important;min-width:34px!important;min-height:32px!important;
+  flex:0 0 34px!important;padding:0!important;margin:0!important;
+  border-radius:11px!important;display:inline-grid!important;place-items:center!important;
+  vertical-align:middle!important;cursor:pointer!important;appearance:none!important;-webkit-appearance:none!important;
+  -webkit-tap-highlight-color:transparent!important;
+  transition:background .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease,opacity .18s ease,transform .14s ease!important;
+  isolation:isolate!important;
+}
+html[data-vex-theme] body #focus .fbar .fctl #dlyricbtn>svg,
+html[data-vex-theme] body #focus .fbar .fctl #vex-island-settings-btn>svg{
+  width:18px!important;height:18px!important;display:block!important;
+  fill:none!important;stroke:currentColor!important;stroke-width:1.7!important;
+  stroke-linecap:round!important;stroke-linejoin:round!important;overflow:visible!important;pointer-events:none!important;
+}
+/* 纸片主题：暖棕细线 + 轻纸片胶囊 */
+html[data-vex-theme="paper"] body #focus .fbar .fctl #dlyricbtn,
+html[data-vex-theme="paper"] body #focus .fbar .fctl #vex-island-settings-btn{
+  --vit-focus:#c45a22;--vit-ring:rgba(224,107,48,.28);
+  color:#573b24!important;
+  background:linear-gradient(180deg,rgba(252,245,232,.86),rgba(238,226,207,.82))!important;
+  border:1px solid rgba(94,67,42,.48)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.78),0 3px 8px -4px rgba(30,18,8,.42)!important;
+  opacity:1!important;
+}
+/* 玻璃主题：冷白细线 + 轻烟熏玻璃胶囊 */
+html[data-vex-theme="glass"] body #focus .fbar .fctl #dlyricbtn,
+html[data-vex-theme="glass"] body #focus .fbar .fctl #vex-island-settings-btn{
+  --vit-focus:#e3efff;--vit-ring:rgba(208,228,255,.32);
+  color:#edf4ff!important;
+  background:linear-gradient(180deg,rgba(74,82,108,.83),rgba(38,42,60,.89))!important;
+  border:1px solid rgba(224,238,255,.4)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 4px 12px -5px rgba(3,5,14,.6)!important;
+  opacity:1!important;
+}
+/* 开关关闭：降低透明度 */
+html[data-vex-theme] body #focus .fbar .fctl #dlyricbtn:not(.on){opacity:.56!important}
+/* hover（未高亮态） */
+html[data-vex-theme="paper"] body #focus .fbar .fctl #dlyricbtn:not(.on):hover,
+html[data-vex-theme="paper"] body #focus .fbar .fctl #vex-island-settings-btn:not(.on):hover{
+  color:#3b2816!important;
+  background:linear-gradient(180deg,rgba(255,250,240,.96),rgba(244,233,215,.92))!important;
+  border-color:rgba(99,72,45,.62)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.96),0 5px 12px -5px rgba(40,24,10,.52)!important;
+  transform:translateY(-1px)!important;opacity:1!important;
+}
+html[data-vex-theme="glass"] body #focus .fbar .fctl #dlyricbtn:not(.on):hover,
+html[data-vex-theme="glass"] body #focus .fbar .fctl #vex-island-settings-btn:not(.on):hover{
+  color:#fff!important;
+  background:linear-gradient(180deg,rgba(88,97,127,.88),rgba(47,53,77,.93))!important;
+  border-color:rgba(238,247,255,.64)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 6px 16px -6px rgba(3,5,14,.68)!important;
+  transform:translateY(-1px)!important;opacity:1!important;
+}
+/* 打开 / 面板展开：暖橙高亮（不铺实心大圆块，保留胶囊底与细线描边） */
+html[data-vex-theme="paper"] body #focus .fbar .fctl #dlyricbtn.on,
+html[data-vex-theme="paper"] body #focus .fbar .fctl #vex-island-settings-btn.on{
+  color:#b04412!important;
+  background:linear-gradient(180deg,rgba(255,237,218,.94),rgba(250,216,186,.9))!important;
+  border-color:rgba(197,84,30,.7)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.82),0 0 0 2px rgba(232,104,44,.14),0 4px 12px -5px rgba(186,78,24,.46)!important;
+  opacity:1!important;
+}
+html[data-vex-theme="glass"] body #focus .fbar .fctl #dlyricbtn.on,
+html[data-vex-theme="glass"] body #focus .fbar .fctl #vex-island-settings-btn.on{
+  color:#ffc08d!important;
+  background:linear-gradient(180deg,rgba(255,168,108,.27),rgba(38,38,55,.87))!important;
+  border-color:rgba(255,184,134,.72)!important;
+  box-shadow:inset 0 1px 0 rgba(255,225,205,.26),0 0 0 2px rgba(255,151,92,.14),0 5px 16px -5px rgba(255,127,62,.48)!important;
+  opacity:1!important;
+}
+/* hover（高亮态） */
+html[data-vex-theme="paper"] body #focus .fbar .fctl #dlyricbtn.on:hover,
+html[data-vex-theme="paper"] body #focus .fbar .fctl #vex-island-settings-btn.on:hover{
+  color:#9c3a0e!important;
+  background:linear-gradient(180deg,rgba(255,242,227,.97),rgba(251,223,195,.94))!important;
+  border-color:rgba(190,80,28,.82)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 0 0 2px rgba(225,104,45,.18),0 7px 16px -6px rgba(178,78,28,.54)!important;
+  transform:translateY(-1px)!important;
+}
+html[data-vex-theme="glass"] body #focus .fbar .fctl #dlyricbtn.on:hover,
+html[data-vex-theme="glass"] body #focus .fbar .fctl #vex-island-settings-btn.on:hover{
+  color:#ffd0a8!important;
+  background:linear-gradient(180deg,rgba(255,178,120,.35),rgba(44,43,62,.9))!important;
+  border-color:rgba(255,199,156,.86)!important;
+  box-shadow:inset 0 1px 0 rgba(255,230,210,.32),0 0 0 2px rgba(255,158,100,.2),0 7px 18px -6px rgba(255,127,62,.55)!important;
+  transform:translateY(-1px)!important;
+}
+/* 按下反馈 */
+html[data-vex-theme] body #focus .fbar .fctl #dlyricbtn:active,
+html[data-vex-theme] body #focus .fbar .fctl #vex-island-settings-btn:active{
+  transform:scale(.94)!important;transition-duration:.06s!important;
+}
+/* 键盘 focus 可见 */
+html[data-vex-theme] body #focus .fbar .fctl #dlyricbtn:focus-visible,
+html[data-vex-theme] body #focus .fbar .fctl #vex-island-settings-btn:focus-visible{
+  outline:2px solid var(--vit-focus,#c45a22)!important;outline-offset:2px!important;
+  box-shadow:0 0 0 4px var(--vit-ring,rgba(224,107,48,.28)),inset 0 1px 0 rgba(255,255,255,.5)!important;
+  opacity:1!important;
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-vex-theme] body #focus .fbar .fctl #dlyricbtn,
+  html[data-vex-theme] body #focus .fbar .fctl #vex-island-settings-btn{transition:none!important}
+}
+</style>
 <script id="vex-unified-play">
 (function(){
   'use strict';

@@ -4,7 +4,7 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 
 网页本体来自 [Vex-Music](https://github.com/JakeHe1314/Vex-Music) 的 2027 新年特别版，纸片主题、玻璃万花筒开场、沉浸歌词、曲库抽屉、收藏和本地存储都原样保留。VexApp 只通过网页自己的 `window.__VEX__` 和 `VexStore` 接口读取状态、发送播放命令，不重写网页播放器。
 
-当前版本：**v0.1.5**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.5)）。
+当前版本：**v0.1.6**（[Release](https://github.com/JakeHe1314/VexApp/releases/tag/v0.1.6)）。
 
 <p align="center">
   <img src="docs/hero.png" alt="VexApp：纸片播放器界面与纯展示的苹果动态岛风格 Vex Island" width="900">
@@ -12,9 +12,9 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 
 ## 下载安装
 
-- [VexApp v0.1.5 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.5/VexApp-Setup-0.1.5.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
-- [VexApp v0.1.5 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.5/VexApp-0.1.5-portable.exe)：免安装，双击就能用，不参与自动更新
-- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.5/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
+- [VexApp v0.1.6 安装版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/VexApp-Setup-0.1.6.exe)：推荐，支持桌面快捷方式、开始菜单和自动更新
+- [VexApp v0.1.6 便携版](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/VexApp-0.1.6-portable.exe)：免安装，双击就能用，不参与自动更新
+- [SHA256SUMS.txt](https://github.com/JakeHe1314/VexApp/releases/download/v0.1.6/SHA256SUMS.txt)：两个 exe 的 SHA256 校验值
 - [全部 Releases](https://github.com/JakeHe1314/VexApp/releases)
 
 适用于 Windows 10 / 11 x64。
@@ -39,18 +39,29 @@ Vex 音乐的 Windows 桌面版。把 `web/index.html` 这个单文件网页音�
 Release 页面附带 `SHA256SUMS.txt`。下载后在 PowerShell 里核对：
 
 ```powershell
-Get-FileHash .\VexApp-Setup-0.1.5.exe -Algorithm SHA256
+Get-FileHash .\VexApp-Setup-0.1.6.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.5-portable.exe` 即可。
+两边的 64 位十六进制值一致就说明文件下载完整、没有被替换。便携版把文件名换成 `VexApp-0.1.6-portable.exe` 即可。
 
 ### 从旧版本升级
 
-- **v0.1.4 及更早的安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.5 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.5」。如果自动更新网络太慢，也可以直接下载 v0.1.5 安装包覆盖安装。
-- **v0.1.4 及更早的便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.5-portable.exe` 覆盖旧文件即可。
-- **更早版本（v0.1.2 / v0.1.3）**：同样建议直接下载 v0.1.5 安装版覆盖安装；0.1.2 的旧琥珀色控制条已经被纯展示动态岛替代。
+- **v0.1.5 及更早的安装版**：打开应用，启动 8 秒后会自动检查更新（也可以在托盘菜单点「检查更新」），发现 v0.1.6 后会在后台下载，完成后托盘里点「重启安装更新 v0.1.6」。如果自动更新网络太慢，也可以直接下载 v0.1.6 安装包覆盖安装。
+- **v0.1.5 及更早的便携版**：便携版不会自动更新，直接下载 `VexApp-0.1.6-portable.exe` 覆盖旧文件即可。
+- **更早版本（v0.1.2 / v0.1.3 / v0.1.4）**：同样建议直接下载 v0.1.6 安装版覆盖安装；0.1.2 的旧琥珀色控制条已经被纯展示动态岛替代。
 - 升级只替换程序本身，`prefs.json` 和网页的 `localStorage`（曲库、收藏、主题）都会保留；旧的 `islandVisible` 偏好会自动迁移成灵动岛开关，旧版默认的「玻璃胶囊」主题会一次性迁移成新的「苹果动态岛」风格，之后在桌面设置里手动选择玻璃 / 纸片 / 动态岛都会一直记住。
+
+## v0.1.6 更新了什么
+
+一句话：**重做底部工具栏「灵动岛开关」「灵动岛设置」两个按钮的图标与视觉，开关和打开设置的逻辑没动。**
+
+- **左边「灵动岛开关」**：换成「横向胶囊 + 岛内指示点」细线图标；打开状态用暖橙高亮，关闭状态透明度降到 56%；tooltip 跟随状态显示「灵动岛 开 / 关」，`aria-label` 与 `aria-pressed` 同步。
+- **右边「灵动岛设置」**：旧太阳图标换成「胶囊 + 双滑杆」组合细线图标，tooltip 改为「灵动岛设置」；设置面板打开时按钮仍有 `.on` 高亮。
+- **统一视觉**：两按钮都是 34×32 px（点击区域 ≥ 32×32）、11 px 圆角轻胶囊底、间距 12.8 px；细线图标 18 px / 1.7 px 描边；hover 上浮、active 按压缩放、键盘 `:focus-visible` 有 2 px 主题色 outline + 4 px 光圈。
+- **主题适配**：纸片主题是暖棕细线 + 半透明轻纸片胶囊；玻璃主题是冷白细线 + 烟熏轻玻璃胶囊，打开态都统一暖橙高亮。
+- **逻辑保持原样**：开关仍走 `toggleIsland / onIslandState`，设置按钮仍走原有桌面设置面板的打开 / 关闭逻辑；只改了 SVG 图标、tooltip / aria 文案和 CSS。
+- **验证**：`npm test` 56 项全过（新增 `test/island-tools.test.cjs` 3 项回归测试）、`npm run check:security` 通过、`npm run smoke` 通过；Electron（Xvfb）CDP 实测纸片主题按钮尺寸 / 开关态 / tooltip / 键盘 focus 环 / 设置面板 `.on` 全部正常，玻璃主题计算样式核对为冷白细线 + 烟熏玻璃底。
 
 ## v0.1.5 更新了什么
 
@@ -128,6 +139,20 @@ Get-Content .\SHA256SUMS.txt
 
 《罗生门》这类原本没内置歌词、又碰上第三方歌词接口 503 的歌，现在会走主进程优先请求网易云公开歌词接口、失败再回退旧接口；加载中显示「歌词加载中…」，真纯音乐显示「纯音乐 · 请欣赏」，两路网络都挂才显示「歌词加载失败 · 点此重试」，点一下大字就能重拉。
 
+### 底部工具栏：灵动岛开关 / 灵动岛设置（v0.1.6）
+
+<p align="center">
+  <img src="docs/island-tools-bar.png" alt="VexApp 底部工具栏：纸片主题下的灵动岛开关与灵动岛设置按钮" width="820">
+</p>
+
+<p align="center">
+  <img src="docs/island-tools-paper.png" alt="纸片主题按钮特写：左侧灵动岛开关打开状态为暖橙高亮，右侧灵动岛设置为胶囊加双滑杆图标" width="260">
+  <img src="docs/island-tools-paper-off.png" alt="灵动岛开关关闭状态透明度降低" width="260">
+  <img src="docs/island-tools-paper-focus.png" alt="键盘 Tab 聚焦时显示 2px 主题色 outline 光圈" width="260">
+</p>
+
+左：灵动岛开关（打开暖橙高亮 / 关闭降低透明度，tooltip「灵动岛 开 / 关」）；右：灵动岛设置（胶囊 + 双滑杆细线图标，tooltip「灵动岛设置」）。纸片主题是暖棕细线 + 轻纸片胶囊，玻璃主题切换为冷白细线 + 烟熏玻璃胶囊；两按钮 34×32 px、11 px 圆角、统一间距，hover / active / 键盘 focus 反馈齐全。
+
 ### 桌面设置面板
 
 <p align="center">
@@ -144,7 +169,7 @@ Get-Content .\SHA256SUMS.txt
   <img src="docs/mini-player.png" alt="VexApp 迷你播放器" width="720">
 </p>
 
-> 上面的截图都在真实 Electron 窗口里截取（无头环境用 xvfb）：灵动岛、设置、主界面、迷你播放器来自 `npm run smoke` 并合成深色底图；流光 / 沉浸歌词四张是 v0.1.5 用 CDP 实测《罗生门》和《诀别书》时截的原图，没有手画 UI，也没有改网页内容。
+> 上面的截图都在真实 Electron 窗口里截取（无头环境用 xvfb）：灵动岛、设置、主界面、迷你播放器来自 `npm run smoke` 并合成深色底图；流光 / 沉浸歌词四张是 v0.1.5 用 CDP 实测《罗生门》和《诀别书》时截的原图；底部工具栏三张特写是 v0.1.6 用 CDP 在纸片主题下实拍的原图（玻璃主题因无头渲染器切主题后截图偶发超时，只做了计算样式核对，没有手画或伪造玻璃主题效果图）。
 
 ## 现在能做什么
 
@@ -226,12 +251,12 @@ npm run verify:release   # 校验 latest.yml / blockmap / 双 exe 并生成 SHA2
 npm run dist:dir         # 只打未压缩目录，用来本地排查打包问题
 ```
 
-构建产物（当前版本号 `0.1.5`）：
+构建产物（当前版本号 `0.1.6`）：
 
-- `dist/VexApp-Setup-0.1.5.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
-- `dist/VexApp-0.1.5-portable.exe`：免安装便携版
+- `dist/VexApp-Setup-0.1.6.exe`：NSIS 安装版，支持桌面快捷方式、开始菜单和自动更新
+- `dist/VexApp-0.1.6-portable.exe`：免安装便携版
 - `dist/latest.yml`：自动更新元数据（version、安装包路径、sha512、size）
-- `dist/VexApp-Setup-0.1.5.exe.blockmap`：安装版差分更新块索引
+- `dist/VexApp-Setup-0.1.6.exe.blockmap`：安装版差分更新块索引
 - `dist/SHA256SUMS.txt`：两个 exe 的 SHA256 校验值
 
 ## 工程结构
@@ -326,8 +351,8 @@ VexApp/
 仓库带了一个工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml)：
 
 - push 到 `main` / 提 PR：Ubuntu 上跑单元测试和 `npm run check:security`；Windows 上构建 NSIS + 便携版。
-- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.5.exe` 一致，确认 `VexApp-Setup-0.1.5.exe.blockmap` 和 `VexApp-0.1.5-portable.exe` 存在，生成 `SHA256SUMS.txt`。
-- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.5`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
+- 构建后运行 `scripts/verify-release.mjs`：校验 `latest.yml` 的 version / path / sha512 / size 与 `VexApp-Setup-0.1.6.exe` 一致，确认 `VexApp-Setup-0.1.6.exe.blockmap` 和 `VexApp-0.1.6-portable.exe` 存在，生成 `SHA256SUMS.txt`。
+- push 到 `main`：工作流创建或更新对应 tag（例如 `v0.1.6`）的 GitHub Release，上传两个 exe、`latest.yml`、安装版 `.blockmap` 和 `SHA256SUMS.txt`，并用 `gh release view --json assets` 再核对一遍资产是否齐全；Release Notes 优先读取 `docs/release-notes/v<version>.md`。
 - 也可以手动触发 `workflow_dispatch`；PR 只跑测试和构建，不会发布 Release。
 
 自动更新配置写在 `package.json` 的 `build.publish` 里（`JakeHe1314/VexApp`）。安装版启动 8 秒后检查一次更新，之后每 6 小时检查一次；断网、代理或 GitHub 限流进入 `error` 状态，只在托盘和右下角提示里给重试 / 手动下载入口，不弹阻塞对话框。
@@ -366,7 +391,7 @@ VexApp/
 - 托盘是否初始化成功；
 - 媒体键成功注册了几个（Windows 正常应为 4）。
 
-当前环境（Linux + xvfb）里单元测试 **53 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`style.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
+当前环境（Linux + xvfb）里单元测试 **56 项全过**，`npm run check:security` 通过；冒烟自检结果：`ok: true`、`island: true`、`islandApi: true`、`islandSettings: true`、`interaction.ok: true`、`style.ok: true`、`settingsUi: true`、`updateOk: true`、`notice: true`、`mini: true`、`tray: true`、`shortcuts: 4`。
 
 `docs/` 里的截图就是这次冒烟实际截出来的：收起态显示纯黑胶囊、真实封面和音频波形，展开态显示歌词和进度条，临时提示显示「已收藏 · 晴天」，纸片主题显示胶带和纸纹，设置面板也能正常打开。
 
@@ -386,6 +411,7 @@ VexApp/
 
 ## 版本记录
 
+- [v0.1.6](docs/release-notes/v0.1.6.md)：重做底部工具栏「灵动岛开关」「灵动岛设置」按钮图标与视觉（细线描边 + 轻胶囊底、开关态高亮 / 降透明、tooltip 与键盘 focus），开关和设置逻辑不变
 - [v0.1.5](docs/release-notes/v0.1.5.md)：修复流光 / 沉浸有歌词却显示「纯音乐 / 暂无歌词」；内置 26 首带时间轴歌词；新增主进程歌词桥接与加载 / 重试 / 纯音乐三态
 - [v0.1.4](docs/release-notes/v0.1.4.md)：灵动岛改为纯展示（删除所有岛内控制键与 IPC 命令）；修复沉浸模式切歌 / 退出空白；沉浸时暂停首页 Canvas、主窗口崩溃自动重载
 - [v0.1.3](docs/release-notes/v0.1.3.md)：Vex Island 苹果动态岛风格（纯黑胶囊、弹簧形变、音频波形、入场动画），主题持久化迁移与冒烟校验
