@@ -1,0 +1,36 @@
+name: Sync VexApp v0.1.7
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-v017.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download archive
+        run: |
+          curl -fL --retry 3 --connect-timeout 15 --max-time 120 -o /tmp/vex-v017.zip "https://envs.sh/ktlXAjgl.zip" || { echo "::error::curl failed with exit code $?"; exit 1; }
+          ls -l /tmp/vex-v017.zip
+      - name: Unzip and push
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/vex-v017 && mkdir -p /tmp/vex-v017
+          unzip -q /tmp/vex-v017.zip -d /tmp/vex-v017 || { echo "::error::unzip failed"; exit 1; }
+          SRC="$(find /tmp/vex-v017 -maxdepth 1 -mindepth 1 -type d | head -n 1)"
+          echo "SRC=$SRC"
+          cp -a "$SRC"/. .
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/index.html docs/release-notes/v0.1.7.md package.json package-lock.json web/index.html
+          git commit -m "release: VexApp v0.1.7 修复 APP 搜歌加歌并升级版本" || { echo "::error::nothing to commit"; exit 1; }
+          git push origin HEAD:main || { echo "::error::git push failed"; exit 1; }
